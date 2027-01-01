@@ -1,0 +1,473 @@
+import { ROLES, ROLE_BY_ID, TEAMS, SCRIPT, LINES, PHASE_NAMES } from './data.js';
+import { buildSequence, stepsOf, marksNeeded, totalCards, cardsExpected, estimateDuration, makeContext } from './sequence.js';
+import { Voice } from './voice.js';
+import { NightPlayer } from './night.js';
+import { roleArt, markArt } from './art.js';
+import * as Winner from './winner.js';
+
+const app = document.getElementById('app');
+const voice = new Voice();
+
+// ---------- réglages conservés sur l'appareil ----------
+const KEY = 'werewolf.v1';
+const DEFAULTS = {
+  selection: { loupgarou: 2, voyante: 1, voleur: 1, sorciere: 1, insomniaque: 1, villageois: 2 },
+  players: 5,
+  wait: 5, // temps d'action, en secondes (5 à 15)
+  discuss: 5, // discussion, en minutes
+  voiceURI: '',
+  character: true,
+  speed: 1,
+};
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+function load() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* réglages illisibles : on repart des valeurs par défaut */ }
+  const s = { ...DEFAULTS, ...saved };
+  s.selection = Object.fromEntries(Object.entries(s.selection || {}).filter(([id, n]) => ROLE_BY_ID[id] && n > 0).map(([id, n]) => [id, clamp(n | 0, 1, ROLE_BY_ID[id].max)]));
+  s.players = clamp(s.players | 0 || 5, 3, 10);
+  s.wait = clamp(Math.round(+s.wait) || 5, 5, 15);
+  s.discuss = clamp(Math.round(+s.discuss) || 5, 1, 15);
+  s.speed = clamp(+s.speed || 1, 0.7, 1.3);
+  s.character = s.character !== false;
+  return s;
+}
+const S = load();
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* stockage indisponible */ } };
+const applyVoice = () => { voice.voiceURI = S.voiceURI; voice.character = S.character; voice.speed = S.speed; };
+applyVoice();
+
+// ---------- écran allumé pendant la partie ----------
+let wakeLock = null;
+let wantAwake = false;
+async function keepAwake(on) {
+  wantAwake = on;
+  try {
+    if (on && !wakeLock && navigator.wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch { /* refusé par le navigateur : sans gravité */ }
+}
+document.addEventListener('visibilitychange', () => { if (wantAwake && document.visibilityState === 'visible') keepAwake(true); });
+
+// ---------- petits outils ----------
+const h = (strings, ...vals) => strings.reduce((out, s, i) => out + s + (i < vals.length ? (Array.isArray(vals[i]) ? vals[i].join('') : vals[i] ?? '') : ''), '');
+const fmtTime = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+const fmtDuration = (sec) => (sec < 60 ? `${sec} s` : `${Math.floor(sec / 60)} min ${String(sec % 60).padStart(2, '0')}`);
+const ICON = {
+  sound: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16 8.5a5 5 0 010 7M18.5 6a8.5 8.5 0 010 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5h4.5v15H6zM13.5 4.5H18v15h-4.5z" fill="currentColor"/></svg>',
+  prev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2.5v14H6zM20 5v14L9.5 12z" fill="currentColor"/></svg>',
+  next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 5H18v14h-2.5zM4 5v14l10.5-7z" fill="currentColor"/></svg>',
+  close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+};
+
+let cleanup = null; // arrêt de l'écran en cours (lecteur, minuteur)
+function show(render) {
+  if (cleanup) { cleanup(); cleanup = null; }
+  voice.cancel();
+  app.className = 'app';
+  app.innerHTML = '';
+  window.scrollTo(0, 0);
+  cleanup = render() || null;
+}
+
+// =====================================================================
+// Préparation : choix des rôles et réglages
+// =====================================================================
+const TEAM_ORDER = ['village', 'wolves', 'vampires', 'solo'];
+const DEFAULT_COUNT = { loupgarou: 2, francmacon: 2 };
+
+function sampleLine(role) {
+  const step = SCRIPT.find((s) => s.role === role.id && s.id !== 'renfield') || SCRIPT.find((s) => s.role === role.id);
+  if (!step) return null;
+  const ctx = makeContext({ ...S.selection, [role.id]: 1 });
+  const lines = step.lines(ctx).filter((l) => l.text);
+  return role.id === 'renfield' ? lines[1] : lines[0];
+}
+
+function roleCard(r) {
+  const n = S.selection[r.id] || 0;
+  const badge = r.phase === 'dusk' ? 'Crépuscule' : r.phase === 'night' ? 'Nuit' : 'Ne se réveille pas';
+  return h`<li class="role team-${r.team} ${n ? 'on' : ''}" data-id="${r.id}">
+    <button class="role-main" data-act="toggle" aria-pressed="${n ? 'true' : 'false'}">
+      <span class="role-art">${roleArt(r.id)}</span>
+      <span class="role-name">${r.name}${n > 1 ? ` <b class="times">×${n}</b>` : ''}</span>
+      <span class="role-meta">${r.order ? `<b class="token">${r.order.replace('-', '−')}</b> ` : ''}${badge}</span>
+      <span class="role-desc">${r.desc}</span>
+    </button>
+    ${r.phase ? `<button class="icon-btn listen" data-act="listen" aria-label="Écouter la voix : ${r.name}">${ICON.sound}</button>` : ''}
+    ${r.max > 1 && n ? `<div class="stepper small" role="group" aria-label="Nombre de cartes ${r.name}">
+      <button data-act="less" aria-label="Une carte de moins" ${n <= 1 ? 'disabled' : ''}>−</button><output>${n}</output>
+      <button data-act="more" aria-label="Une carte de plus" ${n >= r.max ? 'disabled' : ''}>+</button></div>` : ''}
+  </li>`;
+}
+
+function renderSetup() {
+  app.classList.add('view-setup');
+  app.innerHTML = h`
+    <header class="hero">
+      <div class="hero-art">${roleArt('narrator')}</div>
+      <div>
+        <h1>Werewolf</h1>
+        <p class="tagline">Le maître du jeu vocal pour vos parties de Loup-Garou pour une nuit.</p>
+      </div>
+    </header>
+
+    <section class="panel">
+      <div class="row">
+        <div><h2>Joueurs</h2><p class="muted" id="cards-line"></p></div>
+        <div class="stepper" role="group" aria-label="Nombre de joueurs">
+          <button data-act="players-less" aria-label="Un joueur de moins">−</button><output id="players">${S.players}</output>
+          <button data-act="players-more" aria-label="Un joueur de plus">+</button>
+        </div>
+      </div>
+      <p class="notice" id="cards-note" hidden></p>
+    </section>
+
+    <section id="roles" aria-label="Rôles">
+      ${TEAM_ORDER.map((t) => h`<div class="team-block">
+        <h2 class="team-title team-${t}"><span>${TEAMS[t].short}</span></h2>
+        <ul class="roles">${ROLES.filter((r) => r.team === t).map(roleCard)}</ul>
+      </div>`)}
+    </section>
+
+    <section class="panel" id="marks" hidden></section>
+
+    <section class="panel settings">
+      <h2>Réglages</h2>
+      <label class="field"><span>Temps d’action de chaque rôle <b id="wait-v"></b></span>
+        <input type="range" id="wait" min="5" max="15" step="1" value="${S.wait}">
+        <span class="range-ends"><span>5 s</span><span>15 s</span></span></label>
+      <label class="field"><span>Discussion avant le vote <b id="discuss-v"></b></span>
+        <input type="range" id="discuss" min="1" max="15" step="1" value="${S.discuss}">
+        <span class="range-ends"><span>1 min</span><span>15 min</span></span></label>
+      <label class="field"><span>Voix</span><select id="voice"></select></label>
+      <label class="field"><span>Débit de la voix <b id="speed-v"></b></span>
+        <input type="range" id="speed" min="0.7" max="1.3" step="0.05" value="${S.speed}"></label>
+      <label class="switch"><input type="checkbox" id="character" ${S.character ? 'checked' : ''}>
+        <span>Une intonation par rôle<small>Décochez pour une voix de narrateur unique.</small></span></label>
+      <p class="notice" id="voice-note" hidden></p>
+      <button class="btn ghost" data-act="test">${ICON.sound} Tester la voix</button>
+      <p class="muted">Pas de son ? Montez le volume et, sur iPhone, désactivez le mode silencieux.</p>
+    </section>
+
+    <p class="legal">Appli de fan non officielle. Illustrations et intonations créées pour ce projet.</p>
+
+    <footer class="bar">
+      <button class="btn ghost" data-act="winner">Vainqueur</button>
+      <button class="btn primary" data-act="start"><span>Lancer la nuit</span><small id="duration"></small></button>
+    </footer>`;
+
+  const $ = (id) => document.getElementById(id);
+
+  function refreshSummary() {
+    const total = totalCards(S.selection);
+    const need = cardsExpected(S.players);
+    $('players').textContent = S.players;
+    $('cards-line').textContent = `${total} carte${total > 1 ? 's' : ''} choisie${total > 1 ? 's' : ''} sur ${need} (une par joueur et 3 au milieu)`;
+    const notes = [];
+    if (total < need) notes.push(`Il manque ${need - total} carte${need - total > 1 ? 's' : ''}.`);
+    if (total > need) notes.push(`Il y a ${total - need} carte${total - need > 1 ? 's' : ''} en trop.`);
+    if (S.selection.loupalpha) notes.push('Loup alpha : ajoutez une carte Loup-Garou supplémentaire au milieu.');
+    const note = $('cards-note');
+    note.hidden = !notes.length;
+    note.textContent = notes.join(' ');
+    note.classList.toggle('ok', total === need);
+    const events = buildSequence(S.selection);
+    $('duration').textContent = `environ ${fmtDuration(estimateDuration(events, S.wait))}`;
+    const marks = marksNeeded(S.selection);
+    const box = $('marks');
+    box.hidden = !marks.length;
+    box.innerHTML = marks.length ? h`<h2>Marques à préparer</h2>
+      <p class="muted">Une marque de Clarté face cachée devant chaque joueur, puis gardez à portée :</p>
+      <ul class="marks">${marks.filter((m) => m.id !== 'clarte').map((m) => h`<li><span class="mark-art">${markArt(m.id)}</span><span><b>${m.name}</b><small>${m.note}</small></span></li>`)}</ul>
+      <p class="muted">Le crépuscule et la découverte des marques s’ajoutent automatiquement à la nuit.</p>` : '';
+  }
+
+  function refreshRole(id) {
+    const li = app.querySelector(`.role[data-id="${id}"]`);
+    if (li) li.outerHTML = roleCard(ROLE_BY_ID[id]);
+  }
+
+  function refreshSettings() {
+    $('wait-v').textContent = `${S.wait} s`;
+    $('discuss-v').textContent = `${S.discuss} min`;
+    $('speed-v').textContent = `×${S.speed.toFixed(2).replace('.', ',')}`;
+  }
+
+  function refreshVoices() {
+    const list = voice.voices();
+    const sel = $('voice');
+    const note = $('voice-note');
+    if (!sel) return;
+    if (!voice.supported) {
+      sel.innerHTML = '<option>Synthèse vocale indisponible</option>';
+      sel.disabled = true;
+      note.hidden = false;
+      note.textContent = 'Ce navigateur ne sait pas parler : les répliques s’afficheront à l’écran, à lire à voix haute.';
+      return;
+    }
+    sel.innerHTML = list.length
+      ? list.map((v) => `<option value="${v.voiceURI.replace(/"/g, '&quot;')}" ${v.voiceURI === S.voiceURI ? 'selected' : ''}>${v.name} (${v.lang})</option>`).join('')
+      : '<option value="">Voix par défaut de l’appareil</option>';
+    const french = list.some((v) => /^fr/i.test(v.lang));
+    note.hidden = french || !list.length;
+    note.textContent = french ? '' : 'Aucune voix française n’est installée sur cet appareil : ajoutez-en une dans les réglages de synthèse vocale du système.';
+  }
+
+  refreshSummary();
+  refreshSettings();
+  refreshVoices();
+  voice.onVoicesChanged(refreshVoices);
+
+  app.onclick = (e) => {
+    const btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    const act = btn.dataset.act;
+    const id = btn.closest('.role')?.dataset.id;
+    const role = id && ROLE_BY_ID[id];
+    if (act === 'toggle') {
+      if (S.selection[id]) delete S.selection[id]; else S.selection[id] = Math.min(role.max, DEFAULT_COUNT[id] || 1);
+    } else if (act === 'more') S.selection[id] = clamp((S.selection[id] || 0) + 1, 1, role.max);
+    else if (act === 'less') S.selection[id] = clamp((S.selection[id] || 0) - 1, 1, role.max);
+    else if (act === 'players-more') S.players = clamp(S.players + 1, 3, 10);
+    else if (act === 'players-less') S.players = clamp(S.players - 1, 3, 10);
+    else if (act === 'listen') { const l = sampleLine(role); if (l) voice.say(l.text, { role: id, kind: l.kind }); return; }
+    else if (act === 'test') { voice.say('Voyante, réveille-toi. Tu peux regarder soit la carte d’un autre joueur, soit deux cartes au centre de la table.', { role: 'voyante', kind: 'wake' }); return; }
+    else if (act === 'start') { save(); show(renderNight); return; }
+    else if (act === 'winner') { save(); show(renderWinner); return; }
+    else return;
+    save();
+    if (role) refreshRole(id);
+    refreshSummary();
+  };
+
+  app.oninput = (e) => {
+    const t = e.target;
+    if (t.id === 'wait') S.wait = clamp(+t.value, 5, 15);
+    else if (t.id === 'discuss') S.discuss = clamp(+t.value, 1, 15);
+    else if (t.id === 'speed') S.speed = clamp(+t.value, 0.7, 1.3);
+    else if (t.id === 'voice') S.voiceURI = t.value;
+    else if (t.id === 'character') S.character = t.checked;
+    else return;
+    applyVoice();
+    save();
+    refreshSettings();
+    refreshSummary();
+  };
+
+  return () => { app.onclick = null; app.oninput = null; };
+}
+
+// =====================================================================
+// Nuit : narration automatique
+// =====================================================================
+const RING = 2 * Math.PI * 54;
+
+function renderNight() {
+  const events = buildSequence(S.selection);
+  const steps = stepsOf(events);
+  app.classList.add('view-night');
+  app.innerHTML = h`
+    <header class="night-top">
+      <button class="icon-btn" data-act="quit" aria-label="Arrêter la nuit">${ICON.close}</button>
+      <p class="phase" id="phase"></p>
+      <p class="count" id="count"></p>
+    </header>
+    <div class="stage">
+      <div class="stage-art" id="art"></div>
+      <svg class="ring" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" class="ring-bg"/><circle cx="60" cy="60" r="54" class="ring-fg" id="ring" stroke-dasharray="${RING}" stroke-dashoffset="${RING}"/></svg>
+      <div class="seconds" id="seconds" aria-hidden="true"></div>
+    </div>
+    <h1 id="title" class="stage-title"></h1>
+    <p id="line" class="stage-line" aria-live="polite"></p>
+    <ol class="strip" id="strip">${steps.map((s, i) => `<li data-step="${i}" title="${s.title}">${roleArt(s.role)}</li>`)}</ol>
+    <footer class="bar controls">
+      <button class="icon-btn big" data-act="prev" aria-label="Reprendre ce rôle ou revenir au précédent">${ICON.prev}</button>
+      <button class="icon-btn huge" data-act="toggle" id="toggle" aria-label="Pause">${ICON.pause}</button>
+      <button class="icon-btn big" data-act="next" aria-label="Passer à la suite">${ICON.next}</button>
+    </footer>`;
+
+  const $ = (id) => document.getElementById(id);
+  let shownStep = -1;
+  let shownIndex = -1;
+
+  const player = new NightPlayer({
+    events,
+    voice,
+    waitSeconds: S.wait,
+    onChange(tickOnly) {
+      const ev = player.current;
+      if (!ev) return;
+      const waiting = ev.type === 'wait';
+      if (waiting) {
+        const left = Math.max(0, player.remaining ?? 0);
+        $('ring').style.strokeDashoffset = RING * (1 - left / (S.wait * 1000));
+        $('seconds').textContent = Math.ceil(left / 1000);
+      }
+      if (tickOnly) return;
+      app.classList.toggle('waiting', waiting);
+      app.classList.toggle('paused', player.paused);
+      $('toggle').innerHTML = player.paused ? ICON.play : ICON.pause;
+      $('toggle').setAttribute('aria-label', player.paused ? 'Reprendre' : 'Pause');
+      if (!waiting) { $('ring').style.strokeDashoffset = RING; $('seconds').textContent = ''; }
+      if (shownIndex === player.index) return;
+      shownIndex = player.index;
+      const stepIndex = steps.findIndex((s) => s.step === ev.step);
+      $('phase').textContent = PHASE_NAMES[ev.phase];
+      $('count').textContent = `${stepIndex + 1} / ${steps.length}`;
+      if (stepIndex !== shownStep) {
+        shownStep = stepIndex;
+        $('art').innerHTML = roleArt(ev.phase === 'day' ? 'day' : ev.role);
+        $('title').textContent = ev.title;
+        app.dataset.phase = ev.phase;
+        app.querySelectorAll('#strip li').forEach((li, i) => {
+          li.classList.toggle('current', i === stepIndex);
+          li.classList.toggle('past', i < stepIndex);
+          if (i === stepIndex) li.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+        });
+      }
+      $('line').textContent = waiting ? 'Le rôle agit en silence…' : `« ${ev.text} »`;
+    },
+    onDone() { show(renderDay); },
+  });
+
+  app.onclick = (e) => {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act === 'toggle') player.toggle();
+    else if (act === 'next') player.next();
+    else if (act === 'prev') player.previous();
+    else if (act === 'quit') show(renderSetup);
+  };
+
+  keepAwake(true);
+  player.start(); // appelé dans le geste « Lancer la nuit » : indispensable pour que iOS autorise la voix
+  return () => { player.stop(); app.onclick = null; delete app.dataset.phase; keepAwake(false); };
+}
+
+// =====================================================================
+// Jour : discussion, puis vote
+// =====================================================================
+function renderDay() {
+  app.classList.add('view-day');
+  app.innerHTML = h`
+    <header class="night-top"><button class="icon-btn" data-act="quit" aria-label="Revenir à la préparation">${ICON.close}</button><p class="phase">Jour</p><p class="count"></p></header>
+    <div class="stage"><div class="stage-art">${roleArt('day')}</div></div>
+    <h1 class="stage-title" id="day-title">Discussion</h1>
+    <p class="timer" id="timer" role="timer"></p>
+    <p class="stage-line" id="day-line">Débattez, bluffez, accusez&nbsp;: qui est un monstre&nbsp;?</p>
+    <footer class="bar controls">
+      <button class="btn ghost" data-act="pause" id="day-pause">Pause</button>
+      <button class="btn ghost" data-act="plus">+ 1 min</button>
+      <button class="btn primary" data-act="vote" id="day-vote">Voter maintenant</button>
+    </footer>`;
+  const $ = (id) => document.getElementById(id);
+  let left = S.discuss * 60 * 1000;
+  let last = Date.now();
+  let paused = false;
+  let voted = false;
+  let alive = true;
+
+  const paint = () => { $('timer').textContent = fmtTime(Math.ceil(left / 1000)); };
+  const timer = setInterval(() => {
+    const now = Date.now();
+    if (!paused && !voted) left -= now - last;
+    last = now;
+    if (left <= 0 && !voted) vote(); else if (!voted) paint();
+  }, 250);
+
+  async function vote() {
+    if (voted) return;
+    voted = true;
+    left = 0;
+    $('day-title').textContent = 'Le vote';
+    $('timer').textContent = '1, 2, 3 !';
+    $('day-line').textContent = `« ${LINES.vote} »`;
+    $('day-pause').hidden = true;
+    app.querySelector('[data-act="plus"]').hidden = true;
+    $('day-vote').textContent = 'Qui a gagné ?';
+    $('day-vote').dataset.act = 'winner';
+    await voice.say(LINES.vote, { role: 'narrator', kind: 'all' });
+  }
+
+  app.onclick = (e) => {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act === 'pause') { paused = !paused; $('day-pause').textContent = paused ? 'Reprendre' : 'Pause'; } else if (act === 'plus') { left += 60000; paint(); } else if (act === 'vote') vote();
+    else if (act === 'winner') show(renderWinner);
+    else if (act === 'quit') show(renderSetup);
+  };
+
+  paint();
+  keepAwake(true);
+  voice.say(LINES.discuss(S.discuss).replace(/^(Vous avez maintenant 1) minutes/, '$1 minute'), { role: 'narrator', kind: 'all' }).then(() => { if (alive) last = Date.now(); });
+  return () => { alive = false; clearInterval(timer); app.onclick = null; keepAwake(false); };
+}
+
+// =====================================================================
+// Vainqueur : schéma de vérification guidé
+// =====================================================================
+function renderWinner() {
+  app.classList.add('view-winner');
+  let cfg = Winner.configFromSelection(S.selection);
+  let answers = [];
+  let announced = false;
+  const marks = marksNeeded(S.selection).filter((m) => ['peste', 'traitre', 'vampire', 'peur'].includes(m.id));
+  const OPTIONS = [['hunter', 'Chasseur'], ['love', 'Marques d’Amour'], ['assassin', 'Assassin'], ['tanner', 'Tanneur']];
+
+  function paint() {
+    const state = Winner.replay(cfg, answers);
+    const v = Winner.view(state);
+    let body;
+    if (v.type === 'result') {
+      body = h`<div class="result">
+        <div class="result-arts">${v.winners.map((w) => `<div class="result-art">${roleArt(Winner.WINNERS[w].art)}</div>`)}</div>
+        ${v.winners.map((w) => `<h1 class="result-title">${Winner.WINNERS[w].label}</h1>`)}
+        ${marks.length ? h`<div class="reminders"><h2>À vérifier avec les marques</h2><ul>${marks.map((m) => `<li><span class="mark-art">${markArt(m.id)}</span><span><b>${m.name}</b><small>${m.note}</small></span></li>`)}</ul></div>` : ''}
+      </div>
+      <div class="answers"><button class="btn primary" data-act="new">Nouvelle partie</button></div>`;
+      if (!announced) { announced = true; voice.say(v.winners.map((w) => Winner.WINNERS[w].label).join(' '), { role: 'narrator', kind: 'all' }); }
+    } else if (v.type === 'info') {
+      body = h`<div class="question info"><p class="q-text">${v.text}</p></div>
+      <div class="answers"><button class="btn primary" data-act="continue">Continuer</button></div>`;
+    } else {
+      body = h`<div class="question"><p class="q-step">Question ${answers.filter((a) => a !== null).length + 1}</p><p class="q-text">${v.text}</p>${v.hint ? `<p class="muted">${v.hint}</p>` : ''}</div>
+      <div class="answers two"><button class="btn yes" data-act="yes">Oui</button><button class="btn no" data-act="no">Non</button></div>`;
+    }
+    app.innerHTML = h`
+      <header class="night-top"><button class="icon-btn" data-act="quit" aria-label="Revenir à la préparation">${ICON.close}</button><p class="phase">Vainqueur</p><p class="count"></p></header>
+      <div class="segmented" role="group" aria-label="Type de partie">
+        <button data-act="classic" aria-pressed="${cfg.mode === 'classic'}">Partie classique</button>
+        <button data-act="epic" aria-pressed="${cfg.mode === 'epic'}">Bataille épique</button>
+      </div>
+      <p class="muted center">${cfg.mode === 'epic' ? 'Village contre Loups-Garous contre Vampires' : 'Village contre Loups-Garous ou Vampires'}</p>
+      <div class="chips" role="group" aria-label="Éléments présents dans la partie">
+        ${OPTIONS.map(([k, label]) => `<button class="chip" data-opt="${k}" aria-pressed="${cfg[k]}">${label}</button>`)}
+      </div>
+      ${body}
+      <div class="back-row">${answers.length ? '<button class="link" data-act="back">← Question précédente</button>' : ''}${answers.length ? '<button class="link" data-act="restart">Recommencer</button>' : ''}</div>`;
+  }
+
+  const reset = () => { answers = []; announced = false; voice.cancel(); };
+
+  app.onclick = (e) => {
+    const opt = e.target.closest('[data-opt]')?.dataset.opt;
+    if (opt) { cfg = { ...cfg, [opt]: !cfg[opt] }; reset(); paint(); return; }
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (!act) return;
+    if (act === 'yes') answers.push(true);
+    else if (act === 'no') answers.push(false);
+    else if (act === 'continue') answers.push(null);
+    else if (act === 'back') { answers.pop(); announced = false; voice.cancel(); } else if (act === 'restart') reset();
+    else if (act === 'classic' || act === 'epic') { cfg = { ...cfg, mode: act }; reset(); } else if (act === 'new' || act === 'quit') { show(renderSetup); return; }
+    paint();
+  };
+
+  paint();
+  return () => { app.onclick = null; };
+}
+
+show(renderSetup);
