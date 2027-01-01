@@ -41,13 +41,19 @@ Le workflow `.github/workflows/ci.yml` tourne à chaque push, sur toutes les bra
 | Fichier | Rôle |
 | --- | --- |
 | `js/data.js` | Rôles, marques et répliques du maître du jeu |
+| `js/details.js` | Fiches détaillées : pouvoir complet, victoire, conseil, phrase d'ambiance |
 | `js/sequence.js` | Construit le déroulé de la nuit selon les rôles choisis |
 | `js/voice.js` | Synthèse vocale et intonations par rôle |
 | `js/night.js` | Lecteur du déroulé (pause, retour, saut) |
 | `js/winner.js` | Schéma de vérification du vainqueur |
 | `js/art.js` | Illustrations SVG des rôles et des marques |
+| `js/cards.js` | Cartes à jouer en SVG : `cardFace(id, { variant })` et `cardBack()` |
 | `js/app.js` | Écrans et réglages |
 | `tests/` | Tests de la logique, et parcours complet dans `tests/e2e/` |
 | `tools/serve.mjs` | Serveur statique local |
 
-Pour ajouter un rôle : une entrée dans `ROLES`, une étape dans `SCRIPT` s'il se réveille, un profil dans `PROFILES` et un dessin dans `ART`.
+Pour ajouter un rôle : une entrée dans `ROLES`, une étape dans `SCRIPT` s'il se réveille, un profil dans `PROFILES`, une scène dans `SCENES` (`js/art.js`) et une fiche dans `DETAILS`.
+
+### Cartes
+
+`cardFace(id, { variant })` renvoie la carte d'un rôle en SVG, au format 300 × 420, en trois variantes : `full` (nom, illustration, jeton, camp, pouvoir), `mini` (sans le texte du pouvoir) et `tiny` (illustration seule, lisible dès 50 px de large). `cardBack()` renvoie le dos de carte au même format. Chaque appel fabrique ses propres identifiants : il faut rappeler la fonction pour chaque carte affichée.

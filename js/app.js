@@ -1,8 +1,10 @@
-import { ROLES, ROLE_BY_ID, TEAMS, SCRIPT, LINES, PHASE_NAMES } from './data.js';
+import { ROLES, ROLE_BY_ID, TEAMS, MARKS, SCRIPT, LINES, PHASE_NAMES } from './data.js';
 import { buildSequence, stepsOf, marksNeeded, totalCards, playersFor, MIN_PLAYERS, MAX_PLAYERS, estimateDuration, makeContext } from './sequence.js';
 import { Voice } from './voice.js';
 import { NightPlayer } from './night.js';
 import { roleArt, markArt } from './art.js';
+import { cardFace } from './cards.js';
+import { DETAILS, winText } from './details.js';
 import * as Winner from './winner.js';
 
 const app = document.getElementById('app');
@@ -62,6 +64,7 @@ const ICON = {
   prev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2.5v14H6zM20 5v14L9.5 12z" fill="currentColor"/></svg>',
   next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 5H18v14h-2.5zM4 5v14l10.5-7z" fill="currentColor"/></svg>',
   close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  info: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="7.6" r="1.3" fill="currentColor"/><path d="M12 11v6.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
 };
 
 let cleanup = null; // arrêt de l'écran en cours (lecteur, minuteur)
@@ -80,29 +83,60 @@ function show(render) {
 const TEAM_ORDER = ['village', 'wolves', 'vampires', 'solo'];
 const DEFAULT_COUNT = { loupgarou: 2, francmacon: 2 };
 
+/** Répliques du maître du jeu pour un rôle, avec les rôles actuellement choisis. */
+function gmLines(role) {
+  const steps = SCRIPT.filter((st) => st.role === role.id);
+  const ctx = makeContext({ ...S.selection, [role.id]: Math.max(1, S.selection[role.id] || 0) });
+  return steps.flatMap((st) => st.lines(ctx).filter((l) => l.text));
+}
+
 function sampleLine(role) {
-  const step = SCRIPT.find((s) => s.role === role.id && s.id !== 'renfield') || SCRIPT.find((s) => s.role === role.id);
-  if (!step) return null;
-  const ctx = makeContext({ ...S.selection, [role.id]: 1 });
-  const lines = step.lines(ctx).filter((l) => l.text);
+  const lines = gmLines(role);
   return role.id === 'renfield' ? lines[1] : lines[0];
+}
+
+function phaseLabel(r) {
+  if (!r.phase) return 'Ne se réveille pas';
+  return `${r.phase === 'dusk' ? 'Crépuscule' : 'Nuit'} · jeton ${r.order.replace('-', '−')}`;
 }
 
 function roleCard(r) {
   const n = S.selection[r.id] || 0;
-  const badge = r.phase === 'dusk' ? 'Crépuscule' : r.phase === 'night' ? 'Nuit' : 'Ne se réveille pas';
   return h`<li class="role team-${r.team} ${n ? 'on' : ''}" data-id="${r.id}">
-    <button class="role-main" data-act="toggle" aria-pressed="${n ? 'true' : 'false'}">
-      <span class="role-art">${roleArt(r.id)}</span>
-      <span class="role-name">${r.name}${n > 1 ? ` <b class="times">×${n}</b>` : ''}</span>
-      <span class="role-meta">${r.order ? `<b class="token">${r.order.replace('-', '−')}</b> ` : ''}${badge}</span>
-      <span class="role-desc">${r.desc}</span>
+    <button class="role-main" data-act="toggle" aria-pressed="${n ? 'true' : 'false'}" aria-label="${r.name}${n > 1 ? `, ${n} cartes` : ''}">
+      <span class="role-card">${cardFace(r.id, { variant: 'mini', label: false })}</span>
+      ${n ? `<span class="role-check" aria-hidden="true">${n > 1 ? `×${n}` : '✓'}</span>` : ''}
     </button>
-    ${r.phase ? `<button class="icon-btn listen" data-act="listen" aria-label="Écouter la voix : ${r.name}">${ICON.sound}</button>` : ''}
-    ${r.max > 1 && n ? `<div class="stepper small" role="group" aria-label="Nombre de cartes ${r.name}">
-      <button data-act="less" aria-label="Une carte de moins" ${n <= 1 ? 'disabled' : ''}>−</button><output>${n}</output>
-      <button data-act="more" aria-label="Une carte de plus" ${n >= r.max ? 'disabled' : ''}>+</button></div>` : ''}
+    <p class="role-desc">${r.desc}</p>
+    <div class="role-actions">
+      <button class="icon-btn" data-act="info" aria-label="Fiche détaillée : ${r.name}">${ICON.info}</button>
+      ${r.max > 1 && n ? `<div class="stepper small" role="group" aria-label="Nombre de cartes ${r.name}">
+        <button data-act="less" aria-label="Une carte de moins" ${n <= 1 ? 'disabled' : ''}>−</button><output>${n}</output>
+        <button data-act="more" aria-label="Une carte de plus" ${n >= r.max ? 'disabled' : ''}>+</button></div>` : ''}
+      ${r.phase ? `<button class="icon-btn listen" data-act="listen" aria-label="Écouter la voix : ${r.name}">${ICON.sound}</button>` : ''}
+    </div>
   </li>`;
+}
+
+/** Fiche détaillée d'un rôle : grande carte, pouvoir, victoire, marques, conseil, répliques. */
+function roleSheet(r) {
+  const d = DETAILS[r.id] || {};
+  const n = S.selection[r.id] || 0;
+  const lines = gmLines(r);
+  const marks = (r.marks || []).map((m) => ({ id: m, ...MARKS[m] }));
+  return h`
+    <div class="sheet-top"><h2 id="sheet-title">${r.name}</h2><button class="icon-btn" data-act="sheet-close" aria-label="Fermer la fiche">${ICON.close}</button></div>
+    <div class="sheet-card">${cardFace(r.id)}</div>
+    ${d.flavor ? `<p class="sheet-flavor">« ${d.flavor} »</p>` : ''}
+    <p class="sheet-chips"><span class="tag team-${r.team}">${TEAMS[r.team].name}</span><span class="tag">${phaseLabel(r)}</span>${r.max > 1 ? `<span class="tag">Jusqu’à ${r.max} cartes</span>` : ''}</p>
+    <section><h3>Pouvoir</h3><p>${d.power || r.desc}</p></section>
+    <section><h3>Victoire</h3><p>${winText(r)}</p></section>
+    ${marks.length ? h`<section><h3>${marks.length > 1 ? 'Marques' : 'Marque'}</h3><ul class="marks">${marks.map((m) => `<li><span class="mark-art">${markArt(m.id)}</span><span><b>${m.name}</b><small>${m.note}</small></span></li>`)}</ul></section>` : ''}
+    ${d.tip ? `<section><h3>Conseil</h3><p>${d.tip}</p></section>` : ''}
+    ${lines.length ? h`<section><h3>Ce que dit le maître du jeu</h3>
+      <blockquote>${lines.map((l) => `<p>« ${l.text} »</p>`)}</blockquote>
+      <button class="btn ghost" data-act="sheet-listen">${ICON.sound} Écouter</button></section>` : ''}
+    <div class="sheet-actions"><button class="btn primary" data-act="sheet-toggle">${n ? 'Retirer de la partie' : 'Ajouter à la partie'}</button></div>`;
 }
 
 function renderSetup() {
@@ -152,6 +186,8 @@ function renderSetup() {
     </section>
 
     <p class="legal">Appli de fan non officielle. Illustrations et intonations créées pour ce projet.</p>
+
+    <dialog class="sheet" id="sheet" aria-labelledby="sheet-title"></dialog>
 
     <footer class="bar">
       <button class="btn ghost" data-act="winner">Vainqueur</button>
@@ -223,15 +259,36 @@ function renderSetup() {
   refreshVoices();
   voice.onVoicesChanged(refreshVoices);
 
+  const sheet = $('sheet');
+  const toggleRole = (id) => {
+    if (S.selection[id]) delete S.selection[id]; else S.selection[id] = Math.min(ROLE_BY_ID[id].max, DEFAULT_COUNT[id] || 1);
+  };
+  function openSheet(id) {
+    sheet.dataset.id = id;
+    sheet.innerHTML = roleSheet(ROLE_BY_ID[id]);
+    if (!sheet.open) { if (sheet.showModal) sheet.showModal(); else sheet.setAttribute('open', ''); }
+    sheet.scrollTop = 0;
+  }
+  function closeSheet() {
+    voice.cancel();
+    if (sheet.close) sheet.close(); else sheet.removeAttribute('open');
+  }
+  async function sayAll(role) {
+    for (const l of gmLines(role)) {
+      if ((await voice.say(l.text, { role: role.id, kind: l.kind })) !== 'done') return;
+    }
+  }
+  sheet.addEventListener('close', () => voice.cancel());
+
   app.onclick = (e) => {
+    if (e.target === sheet) { closeSheet(); return; } // appui sur le fond assombri
     const btn = e.target.closest('[data-act]');
     if (!btn) return;
     const act = btn.dataset.act;
-    const id = btn.closest('.role')?.dataset.id;
+    const id = btn.closest('.role')?.dataset.id || (btn.closest('.sheet') ? sheet.dataset.id : undefined);
     const role = id && ROLE_BY_ID[id];
-    if (act === 'toggle') {
-      if (S.selection[id]) delete S.selection[id]; else S.selection[id] = Math.min(role.max, DEFAULT_COUNT[id] || 1);
-    } else if (act === 'more') S.selection[id] = clamp((S.selection[id] || 0) + 1, 1, role.max);
+    if (act === 'toggle') toggleRole(id);
+    else if (act === 'info') { openSheet(id); return; } else if (act === 'sheet-close') { closeSheet(); return; } else if (act === 'sheet-listen') { sayAll(role); return; } else if (act === 'sheet-toggle') { toggleRole(id); closeSheet(); } else if (act === 'more') S.selection[id] = clamp((S.selection[id] || 0) + 1, 1, role.max);
     else if (act === 'less') S.selection[id] = clamp((S.selection[id] || 0) - 1, 1, role.max);
     else if (act === 'listen') { const l = sampleLine(role); if (l) voice.say(l.text, { role: id, kind: l.kind }); return; }
     else if (act === 'test') { voice.say('Voyante, réveille-toi. Tu peux regarder soit la carte d’un autre joueur, soit deux cartes au centre de la table.', { role: 'voyante', kind: 'wake' }); return; }

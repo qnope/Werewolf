@@ -63,6 +63,32 @@ test('la préparation compte les joueurs et prépare les marques', async () => {
   await page.close();
 });
 
+test('la fiche d’un rôle détaille la carte et permet de l’ajouter', async () => {
+  const { page, errors } = await open();
+  assert.equal(await page.locator('.role .role-card > svg').count(), await page.locator('.role').count(), 'une carte par rôle');
+  assert.equal(await page.locator('.role[data-id="comte"].on').count(), 0);
+  await page.click('.role[data-id="comte"] [data-act="info"]');
+  await page.waitForSelector('dialog.sheet[open]');
+  const sheet = await page.textContent('dialog.sheet');
+  for (const part of ['Comte', 'Pouvoir', 'Victoire', 'Marque de Peur', 'Conseil', 'Ce que dit le maître du jeu']) assert.ok(sheet.includes(part), part);
+  await page.click('[data-act="sheet-listen"]');
+  await page.waitForFunction(() => window.__said.length >= 2);
+  assert.match(await said(page), /Comte, réveille-toi/);
+  await page.click('[data-act="sheet-toggle"]');
+  await page.waitForSelector('dialog.sheet:not([open])', { state: 'attached' });
+  assert.equal(await page.locator('.role[data-id="comte"].on').count(), 1, 'le rôle est ajouté à la partie');
+  assert.match(await page.textContent('#marks'), /Marque de Peur/);
+  await page.click('.role[data-id="comte"] [data-act="info"]');
+  assert.match(await page.textContent('[data-act="sheet-toggle"]'), /Retirer/);
+  await page.click('[data-act="sheet-close"]');
+  await page.waitForSelector('dialog.sheet:not([open])', { state: 'attached' });
+  assert.equal(await page.locator('.role[data-id="comte"].on').count(), 1);
+  const ids = await page.evaluate(() => [...document.querySelectorAll('svg [id]')].map((n) => n.id));
+  assert.equal(new Set(ids).size, ids.length, 'aucun identifiant SVG en double dans la page');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test('une partie entière, de la nuit au vainqueur', async () => {
   const { page, errors } = await open({ selection: { loupgarou: 1, vampire: 1, cupidon: 1, voyante: 1, chasseur: 1, tanneur: 1, villageois: 2 }, wait: 5 });
   await page.click('[data-act="start"]');

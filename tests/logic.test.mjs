@@ -5,6 +5,8 @@ import { buildSequence, marksNeeded, stepsOf, totalCards, playersFor } from '../
 import { intonate, splitClauses, PROFILES } from '../js/voice.js';
 import * as W from '../js/winner.js';
 import { roleArt, markArt } from '../js/art.js';
+import { cardFace, cardBack } from '../js/cards.js';
+import { DETAILS, winText } from '../js/details.js';
 
 const texts = (sel) => buildSequence(sel).filter((e) => e.type === 'say').map((e) => e.text);
 const stepIds = (sel) => stepsOf(buildSequence(sel)).map((s) => s.step);
@@ -146,4 +148,43 @@ test('vainqueur, bataille épique', () => {
   // tout le Village au milieu : un monstre de chaque camp mort, personne ne gagne
   assert.deepEqual(won(cfg, [N, Y, Y, N, N, Y, Y]), ['nobody']);
   assert.deepEqual(won(cfg, [N, Y, Y, N, N, N, Y]), ['wolves']);
+});
+
+const idsOf = (svg) => [...svg.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+
+test('chaque rôle a sa carte, dans les trois formats, au même gabarit que le dos', () => {
+  const frame = '<svg viewBox="0 0 300 420"';
+  assert.ok(cardBack().startsWith(frame));
+  for (const r of ROLES) {
+    for (const variant of ['full', 'mini', 'tiny']) {
+      const svg = cardFace(r.id, { variant });
+      assert.ok(svg.startsWith(frame) && svg.endsWith('</svg>'), `${r.id} ${variant}`);
+      assert.doesNotMatch(svg, /undefined|NaN/, `${r.id} ${variant}`);
+    }
+    assert.ok(cardFace(r.id).includes(`aria-label="${r.name.replace(/&/g, '&amp;')}"`), `nom accessible de ${r.id}`);
+    assert.ok(cardFace(r.id, { label: false }).includes('aria-hidden="true"'));
+  }
+  assert.ok(cardFace('inconnu').startsWith(frame), 'un rôle inconnu donne un dos de carte');
+});
+
+test('deux cartes affichées ensemble ne partagent aucun identifiant', () => {
+  const cards = [cardFace('voyante'), cardFace('voyante'), cardFace('voyante', { variant: 'tiny' }), cardBack(), cardBack(), roleArt('voyante'), markArt('amour')];
+  const all = cards.flatMap(idsOf);
+  assert.ok(all.length > 20);
+  assert.equal(new Set(all).size, all.length);
+  for (const svg of cards) {
+    const own = new Set(idsOf(svg));
+    for (const [, ref] of svg.matchAll(/url\(#([^)]+)\)/g)) assert.ok(own.has(ref), `référence ${ref} définie dans le même SVG`);
+  }
+});
+
+test('chaque rôle a une fiche complète', () => {
+  for (const r of ROLES) {
+    const d = DETAILS[r.id];
+    assert.ok(d, `fiche de ${r.id}`);
+    for (const key of ['flavor', 'power', 'tip']) assert.ok(d[key]?.length > 15, `${key} de ${r.id}`);
+    assert.ok(d.power.length > r.desc.length, `le pouvoir de ${r.id} détaille le résumé`);
+    assert.ok(winText(r).length > 15, `victoire de ${r.id}`);
+  }
+  assert.deepEqual(Object.keys(DETAILS).sort(), ROLES.map((r) => r.id).sort());
 });

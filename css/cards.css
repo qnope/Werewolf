@@ -1,0 +1,36 @@
+/* Cartes de rôle : grille de la préparation et fiche détaillée. */
+
+.roles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 12px; }
+.role { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+
+.role-main { position: relative; display: block; width: 100%; padding: 0; border: 0; background: none; border-radius: 7% / 5%; line-height: 0; }
+.role-card { display: block; border-radius: inherit; filter: saturate(.55) brightness(.66); transition: filter .18s, transform .18s, box-shadow .18s; box-shadow: 0 4px 10px #0008; }
+.role-card svg { border-radius: 7% / 5%; }
+.role.on .role-card { filter: none; transform: translateY(-3px); box-shadow: 0 0 0 3px var(--team), 0 10px 22px color-mix(in srgb, var(--team) 45%, transparent); }
+.role-main:hover .role-card { filter: saturate(.8) brightness(.85); }
+.role.on .role-main:hover .role-card { filter: none; }
+.role-check { position: absolute; right: -6px; top: -9px; min-width: 30px; height: 30px; padding: 0 7px; display: grid; place-items: center; border-radius: 999px; background: var(--gold); color: var(--gold-ink); font-weight: 800; font-size: .95rem; line-height: 1; box-shadow: 0 2px 6px #000a; }
+
+.role-desc { font-size: .8rem; color: var(--muted); line-height: 1.3; text-align: center; margin: 0; flex: 1; }
+.role.on .role-desc { color: var(--ink); }
+.role-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 40px; }
+.role-actions .icon-btn:only-child { margin-right: auto; }
+.role-actions .stepper { margin: 0 auto; }
+
+/* ---------- fiche détaillée ---------- */
+.sheet { width: min(560px, 100vw - 24px); max-height: min(92dvh, 900px); margin: auto; padding: 0 20px; border: 1px solid var(--line); border-radius: 22px; background: var(--bg-2); color: var(--ink); overflow-y: auto; overscroll-behavior: contain; }
+.sheet::backdrop { background: #04061299; backdrop-filter: blur(3px); }
+.sheet[open] { display: flex; flex-direction: column; gap: 14px; }
+.sheet-top { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 -20px; padding: 10px 12px 10px 20px; background: var(--bg-2); border-bottom: 1px solid var(--line); }
+.sheet-top h2 { margin: 0; font: 700 1.25rem/1.2 Georgia, serif; }
+.sheet-card { width: min(300px, 74%); margin: 4px auto 0; filter: drop-shadow(0 12px 24px #000a); }
+.sheet-flavor { font-family: Georgia, serif; font-style: italic; font-size: 1.1rem; text-align: center; color: var(--gold); text-wrap: balance; }
+.sheet-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.tag { border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: .82rem; color: var(--muted); }
+.tag[class*="team-"] { border-color: var(--team); color: var(--team); font-weight: 700; }
+.sheet section { display: flex; flex-direction: column; gap: 6px; }
+.sheet h3 { margin: 0; font: 700 .78rem/1.2 system-ui, sans-serif; text-transform: uppercase; letter-spacing: .14em; color: var(--gold); }
+.sheet blockquote { margin: 0; padding: 10px 14px; border-left: 3px solid var(--gold); background: var(--panel); border-radius: 0 10px 10px 0; display: flex; flex-direction: column; gap: 8px; font-family: Georgia, serif; }
+.sheet section .btn { align-self: flex-start; }
+.sheet-actions { position: sticky; bottom: 0; display: flex; margin: 0 -20px; padding: 14px 20px 18px; background: linear-gradient(to top, var(--bg-2) 80%, transparent); }
+.sheet-actions .btn { flex: 1; }
