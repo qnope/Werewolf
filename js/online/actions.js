@@ -10,7 +10,7 @@ export const ARTIFACTS = {
   morsure: { name: 'Morsure du Vampire', role: 'vampire', note: 'Tu es désormais un Vampire, quoi que dise ta carte.' },
   blason: { name: 'Blason du Villageois', role: 'villageois', note: 'Tu es désormais un simple Villageois, quoi que dise ta carte.' },
   gourdin: { name: 'Gourdin du Tanneur', role: 'tanneur', note: 'Tu es désormais un Tanneur : tu ne gagnes que si tu meurs.' },
-  silence: { name: 'Masque du Silence', role: null, note: 'Coupe ton micro jusqu’à la fin du vote. Les gestes et les grimaces restent permis.' },
+  silence: { name: 'Masque du Silence', role: null, note: 'Coupe ton micro et n’écris plus dans le chat jusqu’à la fin du vote. Les gestes et les grimaces restent permis.' },
   honte: { name: 'Cape de la Honte', role: null, note: 'Tu peux parler, mais la table te reste cachée jusqu’au vote.' },
 };
 

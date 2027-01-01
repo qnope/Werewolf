@@ -1,6 +1,7 @@
 // La conduite de la partie, chez son créateur : tient le salon, fait tourner le moteur et distribue à chacun sa vue.
 // L'état complet est gardé dans la partie « secret » de la base, lisible par lui seul, pour survivre à une coupure.
 import { newGame, advance, act, publicView, privateView, extendTalk, callVote, cardsMissing, blocker, DEFAULT_SETTINGS, LIMITS } from './engine.js';
+import { newChat, say } from './chatlog.js';
 import { MAX_PLAYERS } from '../sequence.js';
 import { ROLES, ROLE_BY_ID } from '../data.js';
 
@@ -10,10 +11,11 @@ export class Host {
   /** on : { arrival(joueur), change(), lost() }. pace accélère la partie pendant les tests. */
   constructor({ net, code, on, pace = 1, settings }) {
     Object.assign(this, { net, code, on, pace });
-    this.room = { round: 1, deck: {}, settings: { ...DEFAULT_SETTINGS, ...settings }, known: [] };
+    this.room = { round: 1, deck: {}, settings: { ...DEFAULT_SETTINGS, ...settings }, known: [], chat: newChat() };
     this.g = null;
     this.players = [];
     this.sent = {};
+    this.slots = {};
     this.handled = new Map();
     this.up = true;
     this.stops = [];
@@ -21,7 +23,7 @@ export class Host {
 
   async start() {
     const saved = await this.net.loadSecret(this.code);
-    if (saved) { this.room = saved.room; this.g = saved.g; }
+    if (saved) { this.room = { chat: newChat(), ...saved.room }; this.g = saved.g; }
     const tab = Math.random().toString(36).slice(2);
     this.stops.push(await this.net.claim(this.code, tab, () => { this.stop(); this.on.lost(); }));
     this.ready = true;
@@ -54,6 +56,7 @@ export class Host {
     this.room.known = list.map((p) => p.id);
     if (!this.ready) return;
     this._publish();
+    this._actions(this.slots); // ce qu'un nouvel inscrit a pu écrire avant d'être dans la liste
     if (!this.g) fresh.forEach((p) => this.on.arrival(p));
   }
 
@@ -118,20 +121,23 @@ export class Host {
     this._arm();
   }
 
+  /** Chaque joueur a une seule case, où il écrit son dernier geste, son dernier message (say), ou les deux. */
   _actions(map) {
-    if (!this.g) return;
-    let changed = false;
+    this.slots = map;
+    const { g, room } = this;
+    let said = false;
+    let moved = false;
     for (const [id, text] of Object.entries(map)) {
-      if (this.handled.get(id) === text) continue;
+      const player = [...(g?.players || []), ...this.players].find((p) => p.id === id);
+      if (!player || this.handled.get(id) === text) continue;
       this.handled.set(id, text);
-      const s = this.g.players.findIndex((p) => p.id === id);
       let msg = null;
       try { msg = JSON.parse(text); } catch { /* geste illisible : ignoré */ }
-      if (s >= 0 && msg && act(this.g, s, msg, this.net.now())) changed = true;
+      if (Array.isArray(msg?.say) && say(room, g, player, msg.say[1], msg.say[0] ?? null)) said = true;
+      if (g?.players.includes(player) && act(g, g.players.indexOf(player), msg, this.net.now())) moved = true;
     }
-    if (!changed) return;
-    this._publish();
-    this._arm();
+    if (said || moved) this._publish();
+    if (moved) this._arm();
   }
 
   _arm(atLeast = 0) {
@@ -156,7 +162,7 @@ export class Host {
     if (!this.ready) return;
     const { room, g } = this;
     const table = g ? publicView(g) : { v: 1, phase: 'lobby', round: room.round, players: this.players, deck: room.deck, settings: room.settings };
-    const views = { secret: { room, g }, public: { host: this.net.uid, ...table } };
+    const views = { secret: { room, g }, public: { host: this.net.uid, chat: room.chat.list, ...table } };
     g?.players.forEach(({ id }, s) => { views[`private/${id}`] = privateView(g, s); });
     const patch = { ...extra };
     for (const [path, view] of Object.entries(views)) {

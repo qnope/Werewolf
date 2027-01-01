@@ -4,6 +4,7 @@ import { Net, cleanCode, cleanName, CODE_LENGTH } from './net.js';
 import { Host } from './host.js';
 import { Lobby } from './lobby.js';
 import { Game } from './game.js';
+import { Chat } from './chat.js';
 import { Narrator } from './narrator.js';
 import { medal } from './deckview.js';
 import { html, raw, openSheet, toast, ICON } from './dom.js';
@@ -68,6 +69,8 @@ class Session {
     this.stopWatch = null;
     this.host?.stop();
     this.host = null;
+    this.chat?.destroy();
+    this.chat = null;
     this.screen?.destroy();
     this.screen = null;
     this.room = null;
@@ -169,6 +172,7 @@ class Session {
     this.keepAwake(true);
     this.room = { online: null, pub: null, priv: null, link: true };
     this.news = [];
+    this.chat = new Chat({ me: this.net.uid, now: () => this.net.now(), send: (say) => this.net.say(code, say) });
     if (host) await this._lead();
     const keep = (part) => (value) => { this.room[part] = value; this._render(); };
     this.stopWatch = this.net.watch(code, {
@@ -226,8 +230,10 @@ class Session {
         root: this.root, code: this.code, net: this.net, me: this.net.uid, narrator: this.narrator, pace: this.pace,
         getHost: () => this.host, menu: () => this._menu(), share: () => this._share(), onSound: (sound) => memory.write({ sound }),
       });
+      this.chat.mount(this.screen.at.chat);
     }
     this.screen.update({ ...room, online: { ...room.online, [this.net.uid]: room.link } });
+    this.chat.update({ pub: room.pub, art: room.priv?.art });
     if (this.screen.arrival) this.news.splice(0).forEach((player) => this.screen.arrival(player));
   }
 

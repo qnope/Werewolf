@@ -137,7 +137,20 @@ export class Net {
   }
 
   /** Envoie un geste au créateur. */
-  act(code, msg) { return patient(fb.set(this.ref(`games/${code}/actions/${this.uid}`), JSON.stringify(msg))); }
+  act(code, gesture) { return this._send(code, { gesture }); }
+
+  /** Lui envoie un message pour le chat : [numéro, texte]. */
+  say(code, say) { return this._send(code, { say }); }
+
+  /**
+   * Un joueur n'a qu'une case dans la base, et le créateur peut tarder à la lire : on y réécrit toujours le dernier geste avec
+   * le dernier message. Reçus deux fois, ils ne changent rien : l'un a sa clé, l'autre son numéro.
+   */
+  _send(code, part) {
+    this.slot = { ...(this.slot?.code === code && this.slot), code, ...part };
+    const { gesture, say } = this.slot;
+    return patient(fb.set(this.ref(`games/${code}/actions/${this.uid}`), JSON.stringify({ ...gesture, ...(say && { say }) })));
+  }
 
   // ---------- réservé au créateur ----------
   /** Écrit plusieurs morceaux de la partie d'un seul coup. */

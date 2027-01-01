@@ -122,6 +122,13 @@ const verdict = async ({ page }) => {
 const noErrors = (phones) => { for (const p of phones) assert.deepEqual(p.errors, [], `erreurs chez ${p.name}`); };
 const leave = (phones) => Promise.all(phones.map((p) => p.context.close()));
 
+const write = async ({ page }, text) => {
+  await page.fill('.chat-form input', text);
+  await page.press('.chat-form input', 'Enter');
+};
+const messages = (page) => page.$$eval('.chat-log li:not(.waiting) p', (els) => els.map((el) => el.textContent.replaceAll('\u00a0', ' '))); // l'affichage pose des espaces insécables
+const hears = (page, n) => page.waitForFunction((count) => document.querySelectorAll('.chat-log li:not(.waiting):not(.chat-empty)').length === count, n);
+
 // ---------- les parties ----------
 describe('partie en ligne', { concurrency: 3 }, () => {
   it('se joue à cinq, du code au dénouement, puis se rejoue', { timeout: 90000 }, async () => {
@@ -161,6 +168,72 @@ describe('partie en ligne', { concurrency: 3 }, () => {
     await Promise.all(players.map((p) => p.page.waitForSelector('.view-lobby')));
     await host.page.click('[data-act="launch"]:not(:disabled)');
     await Promise.all(players.map((p) => phase(p.page, 'cards')));
+    noErrors(players);
+    await leave(players);
+  });
+
+  it('permet de s’écrire du salon au dénouement, sauf la nuit', { timeout: 90000 }, async () => {
+    const players = await table(['Antoine', 'Léa', 'Karim'], ['loupgarou', 'voyante', 'voleur', 'villageois', 'villageois', 'villageois'], { pace: 0.1 });
+    const [host, lea, karim] = players;
+
+    // Au salon : trois messages d'affilée arrivent tous, dans l'ordre, et s'affichent tels quels.
+    await lea.page.click('.chat-bar');
+    for (const text of ['Salut', '<b id=x>Karim</b> est là', 'On commence ?']) await write(lea, text);
+    await karim.page.waitForSelector('.chat-new:has-text("3")');
+    assert.match(await karim.page.textContent('.chat-last'), /Léa.*On commence/);
+    await karim.page.click('.chat-bar');
+    await write(karim, 'Je suis prêt');
+    await Promise.all([lea, karim].map((p) => hears(p.page, 4)));
+    assert.deepEqual(await messages(karim.page), ['Salut', '<b id=x>Karim</b> est là', 'On commence ?', 'Je suis prêt']);
+    assert.equal(await karim.page.$('#x'), null);
+
+    // La partie démarre : la feuille se referme, pour que chacun voie sa carte. La nuit, plus de chat, et le brouillon attend.
+    await host.page.click('[data-act="launch"]');
+    await phase(lea.page, 'cards');
+    await lea.page.waitForSelector('.chat-sheet', { state: 'detached' });
+    await lea.page.click('.chat-bar');
+    await lea.page.fill('.chat-form input', 'Je suis la Voyante');
+    await lea.page.click('.chat-sheet [data-act="close"]');
+    await Promise.all(players.map(peek));
+    await phase(lea.page, 'night');
+    assert.equal(await lea.page.isVisible('.chat-bar'), false);
+    await Promise.all(players.map((p) => phase(p.page, 'day')));
+
+    // Qui recharge la page retrouve la conversation.
+    await lea.page.click('.chat-bar');
+    assert.equal(await lea.page.inputValue('.chat-form input'), 'Je suis la Voyante');
+    await lea.page.press('.chat-form input', 'Enter');
+    await karim.page.reload();
+    await karim.page.waitForSelector('.chat-new:has-text("4")');
+    await lea.page.fill('.chat-form input', 'Je vote');
+    await host.page.click('[data-act="vote"]');
+    await Promise.all(players.map((p) => phase(p.page, 'vote')));
+    await lea.page.waitForSelector('.chat-sheet', { state: 'detached' });
+
+    // Un message envoyé juste avant un vote ne se perd pas, et le vote non plus.
+    await lea.page.waitForSelector('.chair.can');
+    await lea.page.click('.chat-bar');
+    await lea.page.evaluate(() => {
+      document.querySelector('.chat-form').requestSubmit();
+      document.querySelector('.chair.can').click();
+      document.querySelector('.dock [data-act="confirm"]').click();
+    });
+    await hears(lea.page, 6);
+    await lea.page.waitForSelector('.ask-state');
+    await lea.page.click('.chat-sheet [data-act="close"]');
+    await host.page.waitForFunction(() => /Léa.*Je vote/.test(document.querySelector('.chat-last').textContent));
+
+    // Au dénouement, puis au salon de la manche suivante, la conversation continue.
+    await Promise.all([host, karim].map(robot));
+    await verdict(lea);
+    await lea.page.click('.chat-bar');
+    await write(lea, 'Encore une !');
+    await hears(lea.page, 7);
+    await host.page.click('[data-act="again"]');
+    await lea.page.waitForSelector('.view-lobby');
+    await write(lea, 'Allez');
+    await hears(lea.page, 9); // avec le titre de la nouvelle manche
+    assert.equal(await lea.page.textContent('.chat-round'), 'Manche 2');
     noErrors(players);
     await leave(players);
   });
