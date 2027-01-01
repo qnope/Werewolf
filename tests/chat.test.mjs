@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newChat, cleanSay, gag, say, SAY_MAX } from '../js/online/chatlog.js';
 import { Host } from '../js/online/host.js';
+import { Chat } from '../js/online/chat.js';
 
 const ANA = { id: 'ana', name: 'Ana' };
 const BOB = { id: 'bob', name: 'Bob' };
@@ -129,4 +130,33 @@ test('le créateur recharge sa page : rien ne se perd ni ne se répète', async 
   t.after(() => older.stop());
   old.act('bob', { say: [2, 'Deux'] });
   assert.deepEqual(old.said, ['Bob : Deux']);
+});
+
+// ---------- chez le joueur ----------
+test('un message attend son tour, se renvoie sans réponse, et redevient un brouillon si la nuit tombe', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const sent = [];
+  const bar = {};
+  const chat = new Chat({ me: 'ana', now: () => 50, send: async () => { sent.push(chat.pending[1]); } });
+  chat.mount(bar);
+  const show = (phase, list) => chat.update({ pub: { phase, round: 1, chat: list }, art: null });
+  show('cards', []);
+  assert.equal(bar.hidden, false);
+  chat.say('Un');
+  chat.say('Deux');
+  chat.say('   ');
+  assert.deepEqual(sent, ['Un']);
+  t.mock.timers.tick(5000);
+  assert.deepEqual(sent, ['Un', 'Un']);
+  const list = [{ n: 1, by: 'ana', who: 'Ana', id: chat.pending[0], text: 'Un', round: 1 }];
+  show('cards', list);
+  assert.deepEqual(sent, ['Un', 'Un', 'Deux']);
+  show('night', list);
+  assert.equal(chat.pending, undefined);
+  assert.equal(chat.draft, 'Deux');
+  assert.equal(bar.hidden, true);
+  t.mock.timers.tick(60000);
+  assert.equal(sent.length, 3, 'plus rien ne part');
+  show('day', undefined);
+  assert.equal(bar.hidden, true, 'le créateur joue avec une version sans chat');
 });

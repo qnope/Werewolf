@@ -183,13 +183,13 @@ dialog.sheet:focus-visible { outline: none; }
 .veiled .veil { opacity: 1; }
 
 /* ---------- chat : une barre sur la page, la conversation dans une feuille ---------- */
-.chat-bar { display: flex; align-items: center; gap: 10px; flex: none; width: 100%; min-height: 46px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-2); text-align: left; }
+.chat-bar { display: flex; align-items: center; gap: 10px; flex: none; width: 100%; min-width: 0; min-height: 46px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-2); text-align: left; }
 .chat-bar svg { width: 22px; height: 22px; flex: none; color: var(--gold); }
 .chat-last { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .95rem; }
 .chat-last b { color: var(--gold); margin-right: 4px; }
 .chat-new { min-width: 26px; height: 26px; padding: 0 8px; display: grid; place-items: center; border-radius: 999px; background: var(--gold); color: var(--gold-ink); font-weight: 800; font-size: .85rem; }
 .view-game:has(.chat-bar:not([hidden])) { --bar: 54px; } /* la table lui laisse la place */
-.chat-sheet[open] { display: flex; flex-direction: column; height: min(620px, 78dvh, 100dvh - var(--keys, 0px) - 24px); margin-bottom: max(12px, var(--keys, 0px)); overflow: hidden; }
+.chat-sheet[open] { display: flex; flex-direction: column; height: min(620px, 78dvh, var(--view, 100dvh) - 24px); margin-bottom: max(12px, var(--keys, 0px)); overflow: hidden; }
 .chat-sheet .sheet-top h2 { flex: 1; }
 .chat-time { color: var(--gold); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .chat-log { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; margin: 0; padding: 4px 0; display: flex; flex-direction: column; gap: 4px; }
@@ -211,7 +211,8 @@ dialog.sheet:focus-visible { outline: none; }
 
 /* ---------- ce que l'on demande au joueur ---------- */
 .dock { display: flex; flex-direction: column; justify-content: center; gap: 10px; min-height: 148px; }
-.dock:has(.ask) { position: sticky; bottom: calc(8px + var(--safe-b)); z-index: 10; } /* le bouton de validation reste toujours visible */
+.foot { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.foot:has(.ask) { position: sticky; bottom: calc(8px + var(--safe-b)); z-index: 10; } /* le bouton de validation et le chat restent toujours visibles */
 .whisper { text-align: center; color: var(--muted); font-family: Georgia, serif; font-style: italic; font-size: 1.05rem; text-wrap: balance; margin: auto 0; }
 .ask { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 14px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--gold); box-shadow: 0 0 24px #efd48a22; animation: rise .35s ease-out; }
 .ask > p:first-child { font-weight: 600; text-align: center; text-wrap: balance; }

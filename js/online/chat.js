@@ -106,12 +106,14 @@ export class Chat {
   open() {
     if (this.sheet || this.bar.hidden) return;
     const view = window.visualViewport;
-    // Le clavier du téléphone recouvre le bas de la page : la feuille se pose juste au-dessus.
+    // Le clavier du téléphone recouvre le bas de la page : la feuille se pose juste au-dessus, dans la place qui reste.
     const fit = () => {
-      const keys = view.scale > 1.01 ? 0 : Math.max(0, window.innerHeight - view.height - view.offsetTop);
-      if (keys === this.keys) return;
-      this.keys = keys;
-      sheet.el.style.setProperty('--keys', `${Math.round(keys)}px`);
+      if (view.scale > 1.01) return; // on a seulement zoomé
+      const size = [Math.max(0, window.innerHeight - view.height - view.offsetTop), view.height].map((px) => `${Math.round(px)}px`);
+      if (String(size) === String(this.size)) return;
+      this.size = size;
+      sheet.el.style.setProperty('--keys', size[0]);
+      sheet.el.style.setProperty('--view', size[1]);
       this.log.scrollTop = this.log.scrollHeight;
     };
     const sheet = openSheet(html`<div class="sheet-top"><h2>Chat</h2><span class="chat-time"></span><button class="icon-btn" data-act="close" aria-label="Fermer">${ICON.close}</button></div>
@@ -126,7 +128,7 @@ export class Chat {
       },
     });
     const find = (sel) => sheet.el.querySelector(sel);
-    Object.assign(this, { sheet, keys: 0, log: find('.chat-log'), form: find('form'), note: find('.chat-note'), time: find('.chat-time') });
+    Object.assign(this, { sheet, size: null, log: find('.chat-log'), form: find('form'), note: find('.chat-note'), time: find('.chat-time') });
     const input = this.form.elements.text;
     input.value = this.draft;
     input.oninput = () => { this.draft = input.value; };
@@ -138,6 +140,7 @@ export class Chat {
       input.focus(); // le clavier reste ouvert
       this.say(text);
     };
+    this.form.querySelector('button').onmousedown = (e) => e.preventDefault(); // toucher « Envoyer » ne ferme pas le clavier
     view?.addEventListener('resize', fit);
     view?.addEventListener('scroll', fit);
     this._paint();
