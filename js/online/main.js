@@ -217,8 +217,9 @@ class Session {
   _post(msg) {
     const { moment } = this.room.pub;
     if (msg) this.gesture = { moment, msg };
+    const last = this.gesture?.moment === moment ? this.gesture?.msg : null; // au salon, il n'y a ni geste ni instant
     const say = this.chat.pending;
-    return this.net.act(this.code, { ...(this.gesture?.moment === moment && this.gesture.msg), ...(say && { say }) });
+    return this.net.act(this.code, { ...last, ...(say && { say }) });
   }
 
   async _gone() {
