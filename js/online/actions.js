@@ -56,8 +56,8 @@ export function ask(g, s, { text, modes, skip = null, live = false }) {
 }
 const done = (g, s) => { g.priv[s].prompt = null; };
 const seatMode = (from, n = 1, more = {}) => ({ id: 'seat', zone: 'seat', from, n, ...more });
-/** Les trois cartes du milieu seulement : celle que pose le Loup alpha, à part, ne se regarde pas et ne s'échange qu'avec son pouvoir. */
-const centerMode = (g, n = 1, more = {}) => ({ id: 'center', zone: 'center', from: [0, 1, 2], n, ...more });
+/** Toutes les cartes du milieu, y compris celle que pose le Loup alpha : la règle officielle l'autorise à tous les rôles. */
+const centerMode = (g, n = 1, more = {}) => ({ id: 'center', zone: 'center', from: g.center.map((_, i) => i), n, ...more });
 
 // ---------- les étapes, dans l'ordre du dépliant ----------
 export const ACTIONS = {

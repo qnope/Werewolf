@@ -35,7 +35,7 @@ L'appli ne transmet pas le son : parlez-vous par l'appel de votre choix, avec de
 - Chaque étape de la nuit dure le même temps, que le rôle soit joué, endormi au milieu de la table ou déjà prêt : la durée ne trahit personne. Une action obligatoire laissée sans réponse est tirée au sort.
 - Une étape de la nuit dure une vingtaine de secondes. Après l'appel, il reste 7 secondes pour agir, réglables de 5 à 30 dans le salon ; un peu moins quand la consigne est longue, puisqu'on peut agir pendant qu'elle est dite.
 - Un vote peut se changer ou s'annuler. Quand tout le monde a voté, il reste cinq secondes avant la révélation.
-- La carte que pose le Loup alpha reste à part : aucun autre rôle ne peut la regarder ni l'échanger. C'est un choix de cette table ; la règle officielle, elle, l'autorise.
+- La carte que pose le Loup alpha compte parmi celles du milieu : les rôles qui regardent ou échangent une carte du milieu peuvent la choisir, comme le prévoit la règle officielle.
 
 ### Relier Firebase
 

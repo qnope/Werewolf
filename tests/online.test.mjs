@@ -291,18 +291,18 @@ test('Loup alpha : la carte Loup-Garou supplémentaire change de place', () => {
   assert.deepEqual(winners(r), [0, 1, 3]);
 });
 
-test('la carte posée par le Loup alpha ne se choisit pas : seules les trois du milieu comptent', () => {
+test('la carte posée par le Loup alpha se choisit comme les autres cartes du milieu', () => {
   const g = to(deal(['loupalpha', 'copycat', 'voyante', 'sorciere', 'villageois']), 'copycat');
   const offered = (s) => prompt(g, s).modes.find((m) => m.zone === 'center').from;
-  assert.equal(publicView(g).center, 4);
-  assert.deepEqual(offered(1), [0, 1, 2], 'Copycat');
-  assert.ok(!act(g, 1, { type: 'pick', key: prompt(g, 1).key, mode: 'center', targets: [3] }, 0), 'un choix forcé est refusé');
-  to(g, 'loups');
-  assert.deepEqual(offered(0), [0, 1, 2], 'Loup-Garou seul');
-  to(g, 'voyante');
-  assert.deepEqual(offered(2), [0, 1, 2], 'Voyante');
-  to(g, 'sorciere');
-  assert.deepEqual(offered(3), [0, 1, 2], 'Sorcière');
+  const all = [0, 1, 2, 3];
+  assert.deepEqual(offered(1), all, 'Copycat');
+  assert.deepEqual(to(g, 'loups') && offered(0), all, 'Loup-Garou seul');
+  assert.deepEqual(to(g, 'voyante') && offered(2), all, 'Voyante');
+  assert.deepEqual(to(g, 'sorciere') && offered(3), all, 'Sorcière');
+  const alpha = g.cards[g.center[3]].role;
+  pick(g, 3, [3]);
+  pick(g, 3, [4]);
+  assert.equal(g.cards[g.at[4]].role, alpha, 'la Sorcière peut la donner');
 });
 
 test('Loup shaman, Voyante, Trappeur : on regarde sans rien déplacer', () => {
