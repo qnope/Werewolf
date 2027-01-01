@@ -14,12 +14,44 @@ Appli de fan non officielle, sans lien avec l'éditeur du jeu. Les illustrations
 - **Une intonation par rôle** : chaque personnage a sa hauteur de voix, son débit, sa mélodie de phrase et ses silences (voir `js/voice.js`).
 - **Jour** : minuteur de discussion, puis décompte du vote.
 - **Vainqueur** : le schéma de vérification, question par question, en partie classique ou en bataille épique (Village contre Loups-Garous contre Vampires).
+- **En ligne** : chacun sur son téléphone, à distance, réunis par un code autour de la même table (voir plus bas).
 
 ## Utilisation
 
-Le site est en ligne sur <https://qnope.github.io/Werewolf/>. Il est statique : aucune étape de construction, aucun serveur. Il fonctionne hors ligne une fois chargé.
+Le site est en ligne sur <https://qnope.github.io/Werewolf/>. Il est statique : aucune étape de construction, aucun serveur à tenir. Autour d'une vraie table, il fonctionne hors ligne une fois chargé.
 
 La voix utilise la synthèse vocale du navigateur (Web Speech API). Sa qualité dépend donc des voix françaises installées sur l'appareil ; on peut en choisir une autre dans les réglages. Sur iPhone, le mode silencieux coupe la voix.
+
+## Jouer en ligne
+
+Une personne touche « Créer une partie » et donne le code de cinq lettres ; les autres touchent « Rejoindre la partie » et l'entrent. On joue de 3 à 10. À chaque arrivée, le créateur est prévenu et choisit une carte de plus pour le paquet. Ensuite, les cartes sont distribuées au hasard, la table apparaît à l'écran, et l'histoire se raconte étape par étape, au même moment chez tout le monde : la nuit, la discussion, le vote, puis le récit de ce qui s'est vraiment passé.
+
+L'appli ne transmet pas le son : parlez-vous par l'appel de votre choix, avec des écouteurs si les téléphones racontent à voix haute.
+
+À savoir :
+
+- L'appareil du créateur conduit la partie. Sa page doit rester ouverte ; s'il la quitte, l'histoire l'attend, et elle reprend où elle en était à son retour.
+- Il détient donc toutes les cartes : quelqu'un qui sait fouiller dans son navigateur pourrait les lire. Les autres joueurs, eux, ne reçoivent que ce qui les concerne.
+- Chaque étape de la nuit dure le même temps, que le rôle soit joué, endormi au milieu de la table ou déjà prêt : la durée ne trahit personne. Une action obligatoire laissée sans réponse est tirée au sort.
+
+### Relier Firebase
+
+Les joueurs se retrouvent grâce à [Firebase](https://firebase.google.com/pricing?hl=fr) (Realtime Database et connexion anonyme), dont l'offre gratuite suffit largement et ne demande pas de carte bancaire. Dans la [console Firebase](https://console.firebase.google.com) :
+
+1. Créer un projet.
+2. **Databases & Storage → Realtime Database → Create database** : choisir `europe-west1`, puis **Locked mode**.
+3. Onglet **Rules** : remplacer le contenu par celui de [`database.rules.json`](database.rules.json), puis **Publish**.
+4. **Security → Authentication → Sign-in method** : activer **Anonymous**.
+5. **Project settings → Your apps → Web** : enregistrer une application, et recopier son objet `firebaseConfig` dans [`js/online/config.js`](js/online/config.js). Il doit contenir `databaseURL`.
+
+Cet objet n'est pas un secret : Google le décrit comme un ensemble d'[identifiants uniques mais non secrets](https://firebase.google.com/docs/web/learn-more#config-object), visibles dans tout site qui utilise Firebase. Ce sont les règles de l'étape 3 qui protègent les parties. En revanche, une clé de compte de service ne doit jamais se trouver dans ce dépôt ; le jeu n'en a pas besoin.
+
+### Ce que les règles garantissent
+
+- Personne ne peut lister les parties : il faut connaître un code.
+- Une carte, un choix ou une découverte ne sont lisibles que par le joueur concerné, et l'état complet que par le créateur.
+- Chacun n'écrit que ses propres gestes, que le moteur vérifie un par un.
+- Quand le créateur ferme la partie, tout est effacé. Une partie abandonnée peut être remplacée au bout de deux jours.
 
 ## Développement
 
@@ -29,12 +61,13 @@ npm start          # sert le site sur http://127.0.0.1:8000
 npm run lint       # qualité du code
 npm test           # tests de la logique : déroulé de la nuit, intonations, vainqueur
 npm run e2e        # une partie complète dans Chromium (npx playwright install chromium la première fois)
-npm run check      # tout d'un coup
+npm run check      # tout ce qui précède, d'un coup
+npm run online     # parties en ligne à plusieurs navigateurs, avec un Firebase local (demande Java 21)
 ```
 
 ## Intégration continue
 
-Le workflow `.github/workflows/ci.yml` tourne à chaque push, sur toutes les branches : qualité du code, tests de la logique, puis une partie complète jouée dans un navigateur. Sur `main`, si tout est vert, il publie le site en recopiant `main` sur la branche `gh-pages`, que GitHub Pages sert.
+Le workflow `.github/workflows/ci.yml` tourne à chaque push, sur toutes les branches : qualité du code, tests de la logique, puis une partie complète jouée dans un navigateur, et des parties en ligne jouées à plusieurs navigateurs contre un Firebase local. Sur `main`, si tout est vert, il publie le site en recopiant `main` sur la branche `gh-pages`, que GitHub Pages sert.
 
 ## Organisation du code
 
@@ -49,7 +82,8 @@ Le workflow `.github/workflows/ci.yml` tourne à chaque push, sur toutes les bra
 | `js/art.js` | Illustrations SVG des rôles et des marques |
 | `js/cards.js` | Cartes à jouer en SVG : `cardFace(id, { variant })` et `cardBack()` |
 | `js/app.js` | Écrans et réglages |
-| `tests/` | Tests de la logique, et parcours complet dans `tests/e2e/` |
+| `js/online/` | Mode en ligne (détail ci-dessous), chargé seulement si l'on joue en ligne |
+| `tests/` | Tests de la logique, parcours complet dans `tests/e2e/`, parties en ligne dans `tests/online/` |
 | `tools/serve.mjs` | Serveur statique local |
 
 Pour ajouter un rôle : une entrée dans `ROLES`, une étape dans `SCRIPT` s'il se réveille, un profil dans `PROFILES`, une scène dans `SCENES` (`js/art.js`) et une fiche dans `DETAILS`.
@@ -57,3 +91,20 @@ Pour ajouter un rôle : une entrée dans `ROLES`, une étape dans `SCRIPT` s'il 
 ### Cartes
 
 `cardFace(id, { variant })` renvoie la carte d'un rôle en SVG, au format 300 × 420, en trois variantes : `full` (nom, illustration, jeton, camp, pouvoir), `mini` (sans le texte du pouvoir) et `tiny` (illustration seule, lisible dès 50 px de large). `cardBack()` renvoie le dos de carte au même format. Chaque appel fabrique ses propres identifiants : il faut rappeler la fonction pour chaque carte affichée.
+
+### Mode en ligne
+
+| Fichier | Rôle |
+| --- | --- |
+| `engine.js` | Moteur de la partie, sans écran ni réseau : déroulé, horloge commune, vue de chaque joueur |
+| `actions.js` | Ce que chaque rôle peut faire la nuit, et les artefacts |
+| `outcome.js` | Morts, camps et vainqueurs, d'après le schéma de `js/winner.js` |
+| `tale.js` | Le conte : une phrase d'ambiance avant chaque rôle |
+| `net.js` | Liaison Firebase, seul module à parler au réseau |
+| `host.js` | Conduite de la partie, chez le créateur |
+| `main.js` | Entrée, retour à la table après un rechargement, passage d'un écran à l'autre |
+| `lobby.js`, `game.js`, `table.js` | Le salon, l'écran de jeu et la table |
+| `narrator.js`, `deckview.js`, `villagers.js`, `dom.js` | Voix, cartes, portraits et outils d'affichage |
+| `config.js` | Adresse du projet Firebase |
+
+Un nouveau rôle qui se réveille demande aussi une entrée dans `ACTIONS` et une phrase dans `TALE`. Ce que voit un joueur passe toujours par `publicView` ou `privateView` : rien de secret ne doit entrer dans la première, et un test le vérifie.
