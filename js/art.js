@@ -428,17 +428,50 @@ const SCENES = {
       face: moustache('#d8d5e2') + `<path d="M40.5 56q-4 1-6-2M59.5 56q4 1 6-2" stroke="#d8d5e2" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M37 50q2 2 1 5M63 50q-2 2-1 5M44 34q6-2 12 0" stroke="#c99870" stroke-width=".8" fill="none" opacity=".7"/>`,
       front: at(50, 95, 1, `<circle r="7" fill="#15101c"/><circle r="7" fill="none" stroke="url(#${u}gold)" stroke-width="1.2"/><g fill="none" stroke="url(#${u}gold)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M-3.5 3.5L0-4l3.5 7.5"/><path d="M-4-1.5L0 2.5l4-4"/></g><circle cy="-4" r="1" fill="#e2bf5e"/>`) })],
 
-  chose: ['village', (u) => sky(u) + starfield(61, 12, 36) + moon(u, 78, 18, 9) + hills(70, '#123a33', 5)
-    + `<g stroke="#0d2a24" stroke-width="1.4" stroke-linecap="round">${[4, 9, 14, 86, 91, 96].map((x, i) => `<path d="M${x} 100q${i % 2 ? 2 : -2}-14 0-${20 + (i % 3) * 5}"/>`).join('')}</g><g fill="#3a2a1a"><rect x="8" y="76" width="2.6" height="8" rx="1.3"/><rect x="90" y="72" width="2.6" height="8" rx="1.3"/></g>`
-    + `<path d="M0 100V88q50-5 100 0v12z" fill="#0d2a24"/><g fill="none" stroke="#7fe0b0" stroke-width=".6" opacity=".45"><ellipse cx="22" cy="93" rx="9" ry="2"/><ellipse cx="80" cy="95" rx="11" ry="2.4"/></g>`
-    + `<g transform="translate(0 -7)">` + both(`<path d="M26 98C10 88 8 66 18 56s10-18 2-24" fill="none" stroke="#2f6b3f" stroke-width="7" stroke-linecap="round"/><path d="M26 98C10 88 8 66 18 56s10-18 2-24" fill="none" stroke="#5fae64" stroke-width="2" stroke-linecap="round" opacity=".6"/>` + dots([[13, 74, 1.3], [13.5, 66, 1.2], [18, 58, 1.1], [22, 46, 1], [21, 38, 0.9]], '#d9a7c0'))
-    + `<path d="M16 104c0-36 13-58 34-58s34 22 34 58z" fill="#4c9a55"/><path d="M16 104c0-36 13-58 34-58s34 22 34 58z" fill="url(#${u}lit)"/><path d="M30 104c0-26 8-42 20-42s20 16 20 42z" fill="#3f8548"/>`
-    + dots([[28, 74, 2.4], [72, 80, 2.8], [66, 58, 1.8], [34, 60, 1.4], [78, 94, 1.8]], '#2f6b3f', 0.8) + dots([[27.3, 73.3, 0.8], [71.2, 79.2, 0.9]], '#9be07a', 0.9)
-    + `<circle cx="50" cy="66" r="13" fill="#1d4d2b"/><circle cx="50" cy="66" r="12" fill="#f6f3d8"/><g fill="none" stroke="#c2455e" stroke-width=".5" opacity=".7" stroke-linecap="round"><path d="M39 64q4 0 6 2M40 70q3-1 5-1M61 63q-4 0-6 2M60 71q-3-2-5-2"/></g><circle cx="50" cy="66" r="6.5" fill="#d9a21e"/><ellipse cx="50" cy="66" rx="2.6" ry="6.2" fill="${INK}"/><circle cx="46.5" cy="61.5" r="2.4" fill="#fff"/><circle cx="53" cy="70" r="1" fill="#fff" opacity=".7"/><path d="M38 61q12-9 24 0" stroke="#1d4d2b" stroke-width="2.4" fill="none" stroke-linecap="round"/>`
-    + `<path d="M35 86q15 10 30 0-15 4-30 0z" fill="#12301c"/><path d="M36.5 86.5l2.5 5 2.5-4 3 5 2.5-5 3 5.5 3-5.5 2.5 5 3-5 2.5 4 2.5-5q-14 4-27 0z" fill="#fff"/>`
-    + `<path d="M34 50q-1 5 0 8 1-3 0-8zM64 48q-1 6 0 9 1-3 0-9zM50 100q-1 2 0 4" stroke="#9be07a" stroke-width="1.6" stroke-linecap="round" fill="none" opacity=".8"/>`
-    + `</g>`
-    + dots([[36, 28, 2], [30, 38, 1.2], [64, 32, 1.6], [58, 22, 1]], '#9be07a', 0.35)],
+  chose: ['village', (u) => {
+    const line = '#5f3d2c';
+    const skin = '#ecc9a6';
+    // une main vivante, vue de face : elle avance sur ses doigts, l'index levé en plein « tap, tap »
+    const fingers = [
+      ['M37.5 58L33 66.5L31.5 80', 6],
+      ['M46 60L44 68.5L43.5 81.5', 6.8],
+      ['M54.5 60L56 68.5L56.5 82', 7.2],
+      ['M63 58.5L65.5 66L66.5 75.5', 7],
+      ['M61 49.5L73.5 56.5L79.5 67L81 80', 8],
+    ];
+    const strokes = (extra, color) => `<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="${color}">${fingers.map(([d, w]) => `<path d="${d}" stroke-width="${r1(w + extra)}"/>`).join('')}</g>`;
+    const nail = (x, y, w, h, r) => at(x, y, 1, `<rect x="${r1(-w / 2)}" y="${r1(-h / 2)}" width="${w}" height="${h}" rx="${r1(w * 0.42)}" fill="#fbeee6" stroke="${line}" stroke-width=".6"/><path d="M${r1(-w / 2 + 1)} ${r1(-h / 2 + 1.2)}q${r1(w / 2 - 1)}-.9 ${r1(w - 2)} 0" stroke="#fff" stroke-width=".6" fill="none" stroke-linecap="round"/>`, r);
+    const back = 'M42 45Q50 41 58 45Q64 50 66.5 57Q50 64 33.5 57Q36 50 42 45z';
+    const wrist = (inner) => `<g transform="translate(50 45) rotate(-22)">${inner}</g>`;
+    const arm = '<rect x="-7.5" y="-12" width="15" height="16" rx="4"';
+    return sky(u) + bricks('#000', 0.16) + gothicWindow(u, 72, 30, 1.6, '#1d4a5c') + cobweb(0, 0, 1.3) + spider(12, 34, 34, 0.9)
+      // table, livres et bougie
+      + `<rect y="75" width="100" height="14" fill="#5e3d22"/><rect y="89" width="100" height="11" fill="#2f1c10"/><rect y="88.6" width="100" height=".9" fill="#9a6d3c"/>`
+      + crease('M4 78h22M40 77h30M78 79h18M12 86h26M58 86.5h32', 0.28, 0.6)
+      + `<rect x="2" y="79" width="19" height="5.6" rx="1" fill="#7a2f3a"/><rect x="3" y="80.2" width="17" height="3.2" fill="#efe6cf"/><rect x="2" y="79" width="4.2" height="5.6" rx="1" fill="#7a2f3a"/><path d="M4.1 80v3.6" stroke="url(#${u}gold)" stroke-width=".8"/>`
+      + `<g transform="rotate(-5 12 76)"><rect x="4" y="73.8" width="16" height="5" rx="1" fill="#2c5f78"/><rect x="5" y="74.9" width="14" height="2.8" fill="#efe6cf"/><rect x="16.2" y="73.8" width="3.8" height="5" rx="1" fill="#2c5f78"/><path d="M18.1 74.7v3.2" stroke="url(#${u}gold)" stroke-width=".8"/></g>`
+      + halo(88, 64, 13, '#ffcf5a', 0.9) + candle(88, 70.5, 1.2) + `<rect x="83.5" y="83" width="9" height="2.6" rx="1.2" fill="url(#${u}gold)"/>`
+      + `<g transform="translate(-5.5 0)">`
+      + `<ellipse cx="55" cy="82.5" rx="30" ry="3" fill="#000" opacity=".4"/>`
+      // contours d'abord, chair ensuite : les doigts se fondent dans la main
+      + wrist(`<path d="M-9-16v-11a9 3 0 0118 0v11z" fill="#3b2a4a" stroke="${INK}" stroke-width=".9"/><ellipse cx="0" cy="-27" rx="7.2" ry="2" fill="#241a30"/><path d="M-3.5-27h7M-1.5-28v2M1.5-28v2" stroke="#8f78d6" stroke-width=".5" opacity=".8"/>${shine('M-6-25v8', 0.18, 1)}`
+        + `${arm} fill="${skin}" stroke="${line}" stroke-width="1.8"/>`)
+      + `<path d="${back}" fill="${skin}" stroke="${line}" stroke-width="1.8" stroke-linejoin="round"/>` + strokes(1.8, line)
+      + wrist(`${arm} fill="${skin}"/>${arm} fill="#000" opacity=".12"/>`
+        + `<path d="M-10.5-17h21v7q-1.75 3.2-3.5 0-1.75 3.2-3.5 0-1.75 3.2-3.5 0-1.75 3.2-3.5 0-1.75 3.2-3.5 0-1.75 3.2-3.5 0z" fill="#f6f3ec" stroke="#aaa493" stroke-width=".5" stroke-linejoin="round"/><path d="M-10.5-14.5h21" stroke="#cfc9b8" stroke-width=".5"/><circle cx="5" cy="-12.5" r="1.7" fill="url(#${u}gold)" stroke="#7a5a12" stroke-width=".3"/>`)
+      + `<path d="${back}" fill="${skin}"/><path d="${back}" fill="url(#${u}lit)"/>` + strokes(0, skin)
+      // jointures, plis, ongles et bague
+      + crease('M38.5 55L45 47.5M46.8 57L48.8 47.5M54 57L52 47.5M61 55L55.5 47.5', 0.13, 0.7)
+      + crease('M35.4 56.6q2.2-2 4.6-.6M43.6 58.4q2.4-2 4.8-.4M52.2 58.4q2.4-1.8 4.8 0M60.6 56.8q2.4-1.8 4.6.2', 0.5, 0.8)
+      + crease('M30.6 66.2q2.4-1.2 4.8 0M41 68.2q3-1.4 6 0M53 68.2q3-1.4 6 0M62.6 65.7q2.9-1.4 5.8 0M76 67.6q3.4-1.8 7-.4M30.3 72.5q1.8-.8 3.6 0M41.6 74.5q2-.8 4 0M54.2 75q2.2-.8 4.4 0M77.6 73q2.4-.8 4.8 0', 0.42, 0.7)
+      + shine('M43 48.5q-4 3-6 7', 0.4, 1.3) + shine('M34.8 60.5l-2.2 5.5-1 8M44 62l-1.6 6.5-.4 7M53.2 62l.6 6.5.2 8M62.6 50.8l8.6 5.2', 0.3, 0.9)
+      + nail(31.5, 77.4, 3.8, 4.6, 5) + nail(43.5, 78.8, 4.4, 5, 1) + nail(56.5, 79.2, 4.6, 5.2, -1) + nail(66.5, 72.7, 4.4, 5, -4) + nail(80.8, 77, 5.2, 5.6, -5)
+      + `<path d="M41.7 63.3l6.8 1.5" stroke="url(#${u}gold)" stroke-width="2.2" stroke-linecap="round"/><circle cx="45.1" cy="64" r="1.8" fill="#58d0c0" stroke="#7a5a12" stroke-width=".4"/><circle cx="44.6" cy="63.5" r=".5" fill="#fff"/>`
+      // tap, tap !
+      + `<g fill="none" stroke="#ffe9a8" stroke-linecap="round" opacity=".9"><ellipse cx="66.8" cy="82" rx="4.6" ry="1.1" stroke-width=".7"/><path d="M61.8 79.2l-2-1.4M71.6 79.2l2-1.4M66.8 78.6v-1.2" stroke-width=".9"/></g>`
+      + `</g>`
+      + sparkles([[44, 20, 1.2], [56, 12, 0.8, 0.6], [30, 52, 0.8, 0.5], [84, 50, 0.7, 0.5]]);
+  }],
 
   voyante: ['village', (u) => sky(u) + starfield(71, 18, 40) + curtains('#4a3a92', '#2a1f5e')
     + at(50, 16, 1, `<path d="M0-16v8" stroke="#e2bf5e" stroke-width=".7"/><path d="M-4-8h8l2 9q-6 4-12 0z" fill="#ffcf5a" opacity=".9"/><circle r="11" cy="-2" fill="#ffcf5a" opacity=".16"/><path d="M-4-8h8M-6 1q6 4 12 0" stroke="#8f6a17" stroke-width="1" fill="none"/>`)
