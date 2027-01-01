@@ -15,6 +15,8 @@ Appli de fan non officielle, sans lien avec l'éditeur du jeu. Les illustrations
 
 ## Utilisation
 
+Le site est en ligne sur <https://qnope.github.io/Werewolf/>. Il est servi depuis la branche `gh-pages`, que le workflow `.github/workflows/publish.yml` recopie depuis `main` à chaque changement, une fois les tests passés.
+
 Le site est statique : aucune installation, aucune dépendance, aucun serveur. Il fonctionne hors ligne une fois chargé.
 
 ```sh
