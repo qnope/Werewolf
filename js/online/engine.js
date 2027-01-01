@@ -11,6 +11,8 @@ import { TALE } from './tale.js';
 
 export const LIMITS = { act: [5, 30], talk: [1, 15], look: 90, vote: 40 }; // secondes, sauf talk en minutes
 export const DEFAULT_SETTINGS = { act: 7, talk: 5 };
+const LONG_CALL = 6500; // au-delà, la consigne mord sur le temps d'action…
+const REST_MIN = 3000; // … mais il reste toujours ces trois secondes
 export const TEMPO = 1.15; // débit de la voix en ligne : un peu plus vif qu'autour d'une vraie table
 
 /** Cartes qu'il manque au paquet (négatif : cartes en trop) : une par joueur, trois au milieu. */
@@ -85,13 +87,19 @@ function setClock(g, now, lines, actMs) {
   g.clock = clock;
 }
 
+/** On peut agir dès l'appel : plus la consigne est longue à dire, moins il faut attendre ensuite. */
+function restMs(lines, act) {
+  const call = lines.filter((l) => l && l.kind !== 'sleep').reduce((sum, l) => sum + lineMs(l), 0);
+  return Math.max(REST_MIN, act * 1000 - Math.max(0, call - LONG_CALL));
+}
+
 const tale = (id) => ({ text: TALE[id], kind: 'body', role: 'narrator', tale: true });
 
 /** Durée de la nuit, en millisecondes, pour un paquet et un temps d'action donnés. */
 export function nightMs(deck, act) {
   return nightSteps(deck).reduce((sum, step) => {
     const draft = { pace: 1 };
-    setClock(draft, 0, [tale(step.id), ...step.lines], act * 1000);
+    setClock(draft, 0, [tale(step.id), ...step.lines], restMs(step.lines, act));
     return sum + draft.clock.end;
   }, 0);
 }
@@ -140,7 +148,7 @@ function openStep(g, now, rng) {
   const action = ACTIONS[step.id];
   g.step = step.id;
   g.awake = [];
-  setClock(g, now, [tale(step.id), ...step.lines], g.settings.act * 1000);
+  setClock(g, now, [tale(step.id), ...step.lines], restMs(step.lines, g.settings.act));
   if (!action) return;
   const called = actorsOf(g, step);
   const afraid = step.phase === 'night' && step.id !== 'marques' ? called.filter((s) => g.fear[s]) : [];

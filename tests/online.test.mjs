@@ -95,8 +95,26 @@ test('l’horloge laisse finir chaque réplique et donne le temps d’agir', () 
   const g = to(deal(['loupgarou', 'loupreveur', 'renfield', 'vampire']), 'loups');
   const { lines, from, until, end } = g.clock;
   lines.reduce((prev, l) => { assert.ok(l.at >= prev); return l.at + lineMs(l); }, 0);
-  assert.ok(from < until && until - lines.at(-2).at >= 10000, 'dix secondes après la dernière consigne');
+  const told = lines.at(-2);
+  assert.ok(until - from >= 10000, 'au moins le temps réglé, à partir de l’appel');
+  assert.ok(until - told.at - lineMs(told) >= 3000, 'et trois secondes après la dernière consigne');
   assert.ok(end >= lines.at(-1).at + lineMs(lines.at(-1)));
+});
+
+test('une étape de nuit tient en vingt secondes environ, avec au moins dix secondes pour agir', () => {
+  const lengths = [];
+  for (const ids of [['copycat', 'vampire', 'comte', 'renfield', 'pestiferee', 'cupidon', 'comploteuse', 'pretre', 'assassin', 'loupgarou', 'loupalpha', 'loupshaman', 'francmacon'], ['loupgarou', 'chose', 'voyante', 'chasseurfantomes', 'trappeur', 'voleur', 'sorciere', 'diseuse', 'gremlin', 'insomniaque', 'divinateur', 'conservateur', 'villageois']]) {
+    const g = newGame({ round: 1, players: NAMES.map((name) => ({ id: name, name })), deck: countOf(ids), settings: {} }, 0);
+    for (advance(g, g.clock.end); g.phase === 'night'; advance(g, g.clock.end)) {
+      if (g.step === 'ouverture') continue;
+      const { start, from, until, end } = g.clock;
+      lengths.push((end - start) / 1000);
+      assert.ok(until - from >= 10000, `${g.step} : ${until - from} ms pour agir`);
+    }
+  }
+  const mean = lengths.reduce((a, b) => a + b) / lengths.length;
+  assert.ok(mean > 17 && mean < 21.5, `${mean.toFixed(1)} s en moyenne`);
+  assert.ok(Math.max(...lengths) < 27, `${Math.max(...lengths)} s au plus`);
 });
 
 // ---------- crépuscule et marques ----------
