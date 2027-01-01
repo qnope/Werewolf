@@ -28,6 +28,8 @@ Une personne touche « Créer une partie » et donne le code de cinq lettres ; l
 
 Un chat permet aussi de s'écrire, du salon au dénouement. Il se tait la nuit, quand tout le monde dort, et pour qui reçoit le Masque du Silence. Il ne demande aucun réglage de plus dans Firebase : les messages passent par l'appareil du créateur, comme les gestes.
 
+Il manque du monde ? Le créateur peut ajouter des joueurs simulés dans le salon, et même jouer seul avec au moins deux d'entre eux. La nuit, ils jouent leur rôle ; le jour, ils annoncent leur carte dans le chat, vraie ou fausse, accusent et se défendent ; puis ils votent. Ce sont des règles écrites dans le code, qui s'exécutent sur l'appareil du créateur : ni compte, ni clé, ni coût, et rien à régler dans Firebase.
+
 L'appli ne transmet pas le son : parlez-vous par l'appel de votre choix, avec des écouteurs si les téléphones racontent à voix haute.
 
 À savoir :
@@ -37,6 +39,8 @@ L'appli ne transmet pas le son : parlez-vous par l'appel de votre choix, avec de
 - Chaque étape de la nuit dure le même temps, que le rôle soit joué, endormi au milieu de la table ou déjà prêt : la durée ne trahit personne. Une action obligatoire laissée sans réponse est tirée au sort.
 - Une étape de la nuit dure une vingtaine de secondes. Après l'appel, il reste 7 secondes pour agir, réglables de 5 à 30 dans le salon ; un peu moins quand la consigne est longue, puisqu'on peut agir pendant qu'elle est dite.
 - Un vote peut se changer ou s'annuler. Quand tout le monde a voté, il reste cinq secondes avant la révélation.
+- Un joueur simulé ne triche pas : il ne décide qu'avec ce qu'un vrai joueur verrait à sa place. Il ne comprend ni vos paroles, ni vos messages, seulement les annonces des autres joueurs simulés. Comme vous ne pouvez pas vous justifier devant lui, il vous accorde un peu le bénéfice du doute.
+- Un petit robot signale les joueurs simulés. À une table pleine, un vrai joueur qui arrive prend la place du dernier d'entre eux.
 - La carte que pose le Loup alpha compte parmi celles du milieu : les rôles qui regardent ou échangent une carte du milieu peuvent la choisir, comme le prévoit la règle officielle.
 
 ### Relier Firebase
@@ -110,7 +114,9 @@ Pour ajouter un rôle : une entrée dans `ROLES`, une étape dans `SCRIPT` s'il 
 | `main.js` | Entrée, retour à la table après un rechargement, passage d'un écran à l'autre |
 | `lobby.js`, `game.js`, `table.js` | Le salon, l'écran de jeu et la table |
 | `chat.js`, `chatlog.js` | Le chat : son écran, et ses règles chez le créateur (`say` publie un message) |
+| `bots.js` | Les joueurs simulés, conduits chez le créateur : leurs choix de nuit, leur conversation, leur vote |
+| `mind.js`, `claims.js`, `banter.js` | Ce qu'un joueur simulé retient et déduit, ce qu'il annonce ou invente, et ses phrases |
 | `narrator.js`, `deckview.js`, `villagers.js`, `dom.js` | Voix, cartes, portraits et outils d'affichage |
 | `config.js` | Adresse du projet Firebase |
 
-Un nouveau rôle qui se réveille demande aussi une entrée dans `ACTIONS` et une phrase dans `TALE`. Ce que voit un joueur passe toujours par `publicView` ou `privateView` : rien de secret ne doit entrer dans la première, et un test le vérifie.
+Un nouveau rôle qui se réveille demande aussi une entrée dans `ACTIONS` et une phrase dans `TALE`. Pour que les joueurs simulés sachent le jouer, il faut aussi dire ce que son pouvoir change (`deed`, dans `mind.js`), ce qu'il raconte de sa nuit (`STORY`, dans `banter.js`) et s'il peut servir de couverture à un menteur (`bluff`, dans `claims.js`). Ce que voit un joueur passe toujours par `publicView` ou `privateView` : rien de secret ne doit entrer dans la première, et un test le vérifie.

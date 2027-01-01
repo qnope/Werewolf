@@ -44,6 +44,9 @@
 .guests .empty { justify-content: center; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); font-size: .92rem; padding: 8px 12px; animation: none; }
 .guest-name { flex: 1; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
 .guest-name small { font-weight: 500; color: var(--muted); font-size: .82rem; margin-left: 4px; }
+.bot-tag { white-space: nowrap; }
+.bot-tag svg { display: inline; width: 1.3em; height: 1.3em; vertical-align: -.28em; }
+.bots { display: contents; } /* ses lignes prennent place dans le panneau */
 @keyframes sit { from { opacity: 0; transform: translateY(8px); } }
 
 .state { flex: none; border-radius: 999px; padding: 5px 12px; font-size: .82rem; font-weight: 700; background: #3a2c12; color: #ffe1a1; }
@@ -162,6 +165,7 @@ dialog.sheet:focus-visible { outline: none; }
 .chair.fallen .bust { filter: grayscale(1) brightness(.6) !important; }
 .chair .badge { position: absolute; top: calc(-3px * var(--u)); right: calc(13px * var(--u)); width: calc(20px * var(--u)); animation: pop .3s cubic-bezier(.2, 1.6, .5, 1); z-index: 1; }
 .chair-tag { position: absolute; top: calc(-11px * var(--u)); left: 50%; transform: translateX(-50%); padding: 1px 8px; border-radius: 999px; background: var(--gold); color: var(--gold-ink); font-size: clamp(10.5px, calc(11px * var(--u)), 14px); font-weight: 800; white-space: nowrap; z-index: 2; animation: pop-tag .3s cubic-bezier(.2, 1.6, .5, 1); }
+.chair .sim { position: absolute; top: calc(-2px * var(--u)); left: calc(14px * var(--u)); width: calc(17px * var(--u)); height: calc(17px * var(--u)); padding: calc(2px * var(--u)); border-radius: 50%; background: #0b0f22; color: #aab4e0; box-shadow: 0 0 0 1px #57639e; z-index: 1; }
 @keyframes pop { from { transform: scale(0); } }
 @keyframes pop-tag { from { transform: translateX(-50%) scale(0); } }
 

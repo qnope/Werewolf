@@ -115,7 +115,7 @@ export function newGame({ round, players, deck, settings, pace = 1 }, now, rng =
   if (deck.loupalpha) pack.push('loupgarou'); // carte supplémentaire du Loup alpha, à part au milieu
   const g = {
     v: 1, round, phase: 'cards', step: 'cartes', pace, seq: 0, i: -1,
-    players: players.map(({ id, name }) => ({ id, name })),
+    players: players.map(({ id, name, bot }) => ({ id, name, ...(bot && { bot }) })), // bot : joueur simulé (voir bots.js)
     deck: Object.fromEntries(counts), settings: { ...DEFAULT_SETTINGS, ...settings },
     cards: pack.map((role) => ({ role, copied: null, turned: null, marked: false })),
     at: Array.from({ length: n }, (_, s) => s), // siège → carte
