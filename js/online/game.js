@@ -251,7 +251,7 @@ export class Game {
     return html`<div class="ask"><p>${p.text}</p>
       ${twins.length > 1 ? html`<div class="segmented" role="group" aria-label="Quoi échanger">${twins.map((m) => html`<button data-act="mode" data-mode="${p.modes.indexOf(m)}" aria-pressed="${m === mode}">${m.label}</button>`)}</div>` : ''}
       ${state ? html`<p class="ask-state">${state}</p>` : ''}
-      <div class="ask-actions">${p.skip ? html`<button class="btn ghost" data-act="skip" ${this.sending ? raw('disabled') : ''}>${p.skip}</button>` : ''}
+      <div class="ask-actions">${pub.phase === 'vote' && p.picked ? html`<button class="btn ghost" data-act="unpick" ${this.sending ? raw('disabled') : ''}>Annuler mon vote</button>` : ''}${p.skip ? html`<button class="btn ghost" data-act="skip" ${this.sending ? raw('disabled') : ''}>${p.skip}</button>` : ''}
         <button class="btn primary" data-act="confirm" ${ready ? '' : raw('disabled')}>${this._confirmLabel(p, mode)}</button></div></div>`;
   }
 
@@ -261,7 +261,7 @@ export class Game {
     const count = (x) => (zone === 'center' ? ['une carte', 'deux cartes'] : ['une personne', 'deux personnes'])[x - 1];
     if (this.sending) return 'Un instant…';
     if (targets.length === n) return `${this.pub.phase === 'vote' ? 'Pointer' : 'Valider :'} ${this._names(zone, targets)}`;
-    if (p.picked) return 'Touche quelqu’un pour changer';
+    if (p.picked) return this.pub.phase === 'vote' ? 'Changer' : 'Touche quelqu’un pour changer';
     if (targets.length) return `Encore ${count(n - targets.length)}`;
     return p.modes.some((m) => m.zone !== zone) ? 'Touche la table' : `Touche ${count(n)}`;
   }
@@ -364,7 +364,7 @@ export class Game {
     else if (act === 'more') host?.extend();
     else if (act === 'vote') host?.vote();
     else if (act === 'again') { btn.disabled = true; host?.lobby().catch((e) => { btn.disabled = false; toast(html`${e.message}`); }); } else if (!p) return;
-    else if (act === 'mode') { this.sel.mode = Number(btn.dataset.mode); this.sel.targets = []; this._paint(); } else if (act === 'skip') this._send({ type: 'skip', key: p.key });
+    else if (act === 'mode') { this.sel.mode = Number(btn.dataset.mode); this.sel.targets = []; this._paint(); } else if (act === 'skip' || act === 'unpick') { this.sel.targets = []; this._send({ type: act, key: p.key }); }
     else if (act === 'confirm') {
       const mode = p.modes[this.sel.mode];
       const { targets } = this.sel;

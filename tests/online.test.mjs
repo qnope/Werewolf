@@ -273,6 +273,20 @@ test('Loup alpha : la carte Loup-Garou supplémentaire change de place', () => {
   assert.deepEqual(winners(r), [0, 1, 3]);
 });
 
+test('la carte posée par le Loup alpha ne se choisit pas : seules les trois du milieu comptent', () => {
+  const g = to(deal(['loupalpha', 'copycat', 'voyante', 'sorciere', 'villageois']), 'copycat');
+  const offered = (s) => prompt(g, s).modes.find((m) => m.zone === 'center').from;
+  assert.equal(publicView(g).center, 4);
+  assert.deepEqual(offered(1), [0, 1, 2], 'Copycat');
+  assert.ok(!act(g, 1, { type: 'pick', key: prompt(g, 1).key, mode: 'center', targets: [3] }, 0), 'un choix forcé est refusé');
+  to(g, 'loups');
+  assert.deepEqual(offered(0), [0, 1, 2], 'Loup-Garou seul');
+  to(g, 'voyante');
+  assert.deepEqual(offered(2), [0, 1, 2], 'Voyante');
+  to(g, 'sorciere');
+  assert.deepEqual(offered(3), [0, 1, 2], 'Sorcière');
+});
+
 test('Loup shaman, Voyante, Trappeur : on regarde sans rien déplacer', () => {
   const g = to(deal(['loupshaman', 'voyante', 'trappeur', 'cupidon'], ['tanneur', 'loupgarou', 'villageois']), 'cupidon');
   pick(g, 3, [0, 3]);
@@ -438,6 +452,23 @@ test('on ne vote ni pour soi, ni hors de la table, et le vote reste secret', () 
   assert.equal(publicView(g).result, null);
   assert.ok(!JSON.stringify(publicView(g)).includes('votes'));
   assert.equal(to(g, 'end').result.votes[0], 2, 'on peut changer d’avis');
+});
+
+test('on peut annuler son vote, même quand tout le monde a voté', () => {
+  const g = to(deal(['loupgarou', 'villageois', 'villageois']), 'vote');
+  const { end } = g.clock;
+  const undo = (s, now) => act(g, s, { type: 'unpick', key: prompt(g, s).key }, now);
+  assert.ok(!undo(0, end - 30000), 'rien à annuler');
+  for (const [s, t] of [[0, 1], [1, 0], [2, 0]]) act(g, s, { type: 'pick', key: prompt(g, s).key, mode: 'vote', targets: [t] }, end - 20000);
+  assert.equal(g.clock.end, end - 15000, 'cinq secondes avant la révélation');
+  assert.ok(undo(2, end - 16000));
+  assert.deepEqual(publicView(g).voted, [0, 1]);
+  assert.equal(privateView(g, 2).prompt.picked, null);
+  assert.equal(g.clock.end, end, 'le vote reprend le temps qui lui restait');
+  advance(g, end);
+  assert.deepEqual(g.result.votes, [1, 0, null]);
+  const h = to(deal(['voyante', 'villageois', 'villageois']), 'voyante');
+  assert.ok(!act(h, 0, { type: 'unpick', key: prompt(h, 0).key }, 0), 'seulement pendant le vote');
 });
 
 test('bataille épique : les deux plus désignés meurent, et le Village doit tuer un monstre de chaque', () => {

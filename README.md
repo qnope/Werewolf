@@ -33,6 +33,9 @@ L'appli ne transmet pas le son : parlez-vous par l'appel de votre choix, avec de
 - L'appareil du créateur conduit la partie. Sa page doit rester ouverte ; s'il la quitte, l'histoire l'attend, et elle reprend où elle en était à son retour.
 - Il détient donc toutes les cartes : quelqu'un qui sait fouiller dans son navigateur pourrait les lire. Les autres joueurs, eux, ne reçoivent que ce qui les concerne.
 - Chaque étape de la nuit dure le même temps, que le rôle soit joué, endormi au milieu de la table ou déjà prêt : la durée ne trahit personne. Une action obligatoire laissée sans réponse est tirée au sort.
+- Le temps pour agir après chaque appel est de 7 secondes, réglable de 5 à 30 dans le salon.
+- Un vote peut se changer ou s'annuler. Quand tout le monde a voté, il reste cinq secondes avant la révélation.
+- La carte que pose le Loup alpha reste à part : aucun autre rôle ne peut la regarder ni l'échanger. C'est un choix de cette table ; la règle officielle, elle, l'autorise.
 
 ### Relier Firebase
 
