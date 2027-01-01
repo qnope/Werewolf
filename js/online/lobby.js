@@ -21,7 +21,7 @@ export function advice(deck) {
 }
 
 export class Lobby {
-  /** ctx : { root, code, me, chat, narrator, onSound, getHost, share, menu } */
+  /** ctx : { root, code, me, narrator, onSound, getHost, share, menu } */
   constructor(ctx) {
     Object.assign(this, ctx);
     this.arrived = [];
@@ -41,7 +41,6 @@ export class Lobby {
       </section>
       <footer class="bar" data-at="bar"></footer>`);
     this.at = Object.fromEntries([...this.root.querySelectorAll('[data-at]')].map((el) => [el.dataset.at, el]));
-    this.chat.mount(this.at.chat);
     this.root.onclick = (e) => {
       const btn = e.target.closest('[data-act]');
       if (btn) this._tap(btn.dataset.act, btn);

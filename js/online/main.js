@@ -172,8 +172,7 @@ class Session {
     this.keepAwake(true);
     this.room = { online: null, pub: null, priv: null, link: true };
     this.news = [];
-    this.gesture = null;
-    this.chat = new Chat({ me: this.net.uid, now: () => this.net.now(), send: () => this._post() });
+    this.chat = new Chat({ me: this.net.uid, now: () => this.net.now(), send: (say) => this.net.say(code, say) });
     if (host) await this._lead();
     const keep = (part) => (value) => { this.room[part] = value; this._render(); };
     this.stopWatch = this.net.watch(code, {
@@ -210,18 +209,6 @@ class Session {
     });
   }
 
-  /**
-   * Envoie un geste au créateur, ou le message du chat en attente. Chacun n'a qu'une case dans la base, et le créateur peut
-   * tarder à la lire : on y réécrit donc toujours les deux. Un geste reçu deux fois ne change rien, et il ne vaut que pour son instant.
-   */
-  _post(msg) {
-    const { moment } = this.room.pub;
-    if (msg) this.gesture = { moment, msg };
-    const last = this.gesture?.moment === moment ? this.gesture?.msg : null; // au salon, il n'y a ni geste ni instant
-    const say = this.chat.pending;
-    return this.net.act(this.code, { ...last, ...(say && { say }) });
-  }
-
   async _gone() {
     const { code } = this;
     this._unseat();
@@ -241,9 +228,9 @@ class Session {
       this.screen?.destroy();
       this.screen = new Screen({
         root: this.root, code: this.code, net: this.net, me: this.net.uid, narrator: this.narrator, pace: this.pace,
-        chat: this.chat, post: (msg) => this._post(msg),
         getHost: () => this.host, menu: () => this._menu(), share: () => this._share(), onSound: (sound) => memory.write({ sound }),
       });
+      this.chat.mount(this.screen.at.chat);
     }
     this.screen.update({ ...room, online: { ...room.online, [this.net.uid]: room.link } });
     this.chat.update({ pub: room.pub, art: room.priv?.art });

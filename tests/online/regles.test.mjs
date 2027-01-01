@@ -63,7 +63,15 @@ test('les gestes : chacun écrit les siens, seul le créateur les lit', async ()
   assert.deepEqual(Object.keys(await get(host, at('/actions'))), [ana.uid]);
   await denied(set(ana, at(`/actions/${ana.uid}`), 'x'.repeat(301)));
   await denied(set(ana, at(`/actions/${ana.uid}`), { objet: 1 }));
-  for (const c of ['é', '🐺', '"']) await allowed(ana.act(code, { type: 'pick', key: '999.9999', mode: 'vote', targets: [9], n: 99999, say: [1798834475507, cleanSay(c.repeat(400))] }));
+
+  // Un geste et un message partagent la même case : même au plus long, les deux y tiennent.
+  await allowed(ana.act(code, { type: 'pick', key: '999.9999', mode: 'center', targets: [0, 1], n: 99999 }));
+  for (const c of ['é', '🐺', '"', '\\']) {
+    const text = cleanSay(c.repeat(400));
+    await allowed(ana.say(code, [1798834475507, text]));
+    const slot = JSON.parse((await get(host, at('/actions')))[ana.uid]);
+    assert.deepEqual([slot.targets, slot.say[1]], [[0, 1], text]);
+  }
 });
 
 test('hors de la partie, on ne voit que son existence', async () => {

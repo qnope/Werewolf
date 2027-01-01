@@ -20,7 +20,7 @@ function centerNames(targets) {
 const REVEAL = { deaths: 2600, cards: 4600, verdict: 6400 };
 
 export class Game {
-  /** ctx : { root, net, chat, post(geste), narrator, getHost, menu, pace } */
+  /** ctx : { root, net, code, narrator, getHost, menu, pace } */
   constructor(ctx) {
     Object.assign(this, ctx);
     this.sheets = new Set();
@@ -41,7 +41,6 @@ export class Game {
       <section class="after" data-at="after"></section>`);
     this.at = Object.fromEntries([...this.root.querySelectorAll('[data-at]')].map((el) => [el.dataset.at, el]));
     this.table = new Table(this.at.table, (zone, i) => this._tapTable(zone, i));
-    this.chat.mount(this.at.chat);
     this.root.onclick = (e) => {
       const btn = e.target.closest('[data-act]');
       if (btn) this._tap(btn.dataset.act, btn);
@@ -124,8 +123,6 @@ export class Game {
         : late ? 'L’histoire reprend dans un instant…' : '';
     this.at.wait.hidden = !text;
     put(this.at.wait, html`${text}`);
-
-    this.chat.tick();
 
     const beat = `${this.called} ${this.stage}`;
     if (beat !== this.beat) { this.beat = beat; this._paint(); }
@@ -353,7 +350,7 @@ export class Game {
     const count = ++this.sent;
     // Pas de réponse du créateur : on rend la main au joueur, qui pourra réessayer.
     setTimeout(() => { if (this.sending && this.sent === count) { this.sending = false; this._paint(); } }, 7000);
-    try { await this.post({ ...msg, n: count }); } catch (e) { this.sending = false; toast(html`${e.message}`); this._paint(); }
+    try { await this.net.act(this.code, { ...msg, n: count }); } catch (e) { this.sending = false; toast(html`${e.message}`); this._paint(); }
   }
 
   _tap(act, btn) {

@@ -6,7 +6,7 @@ import { gag, SAY_MAX, cleanSay } from './chatlog.js';
 const RETRY_MS = 5000;
 
 export class Chat {
-  /** ctx : { me: mon identifiant, now(), send(): envoie this.pending au créateur } */
+  /** ctx : { me: mon identifiant, now(), send([numéro, texte]) : promesse } */
   constructor(ctx) {
     Object.assign(this, ctx);
     this.outbox = []; // mes messages pas encore publiés, dans l'ordre : [id, texte]
@@ -50,7 +50,9 @@ export class Chat {
   say(text) {
     const clean = cleanSay(text);
     if (!clean) return;
-    this.lastId = Math.max(this.lastId + 1, Math.round(this.now()));
+    // Plus grand que tous mes numéros précédents, même si l'heure de l'appareil a changé entre-temps.
+    const mine = (this.pub.chat || []).filter((m) => m.by === this.me).map((m) => m.id);
+    this.lastId = Math.max(Math.round(this.now()), this.lastId + 1, ...mine.map((id) => id + 1));
     this.outbox.push([this.lastId, clean]);
     this._pump();
     this._paint();
@@ -58,14 +60,14 @@ export class Chat {
 
   /** Un seul message voyage à la fois. Sans nouvelles, on le renvoie : son numéro évite de le publier deux fois. */
   _pump() {
-    const id = this.pending?.[0];
-    if (id === this.flying) return;
-    this.flying = id;
+    const next = this.pending;
+    if (next === this.flying) return;
+    this.flying = next;
     clearTimeout(this.retry);
-    if (!id) return;
+    if (!next) return;
     const go = () => {
       this.retry = setTimeout(go, RETRY_MS);
-      this.send().catch(() => { /* hors ligne : l'écran le dit déjà */ });
+      this.send(next).catch(() => { /* hors ligne : l'écran le dit déjà */ });
     };
     go();
   }
@@ -90,14 +92,13 @@ export class Chat {
     if (fresh && (low || this.outbox.length)) log.scrollTop = log.scrollHeight;
     form.hidden = !!this.why;
     note.hidden = !this.why;
-    this.tick();
+    this._tick();
   }
 
   _name(m) { return m.by === this.me ? 'Toi' : m.who; }
 
   /** La feuille cache la table : le temps qui reste s'y lit aussi. */
-  tick() {
-    if (!this.sheet) return;
+  _tick() {
     const { phase, clock: time } = this.pub;
     const label = { day: 'Discussion', vote: 'Vote' }[phase];
     put(this.time, html`${label || ''} ${label && this.now() >= time.from ? clock(time.until - this.now()) : ''}`);
@@ -123,6 +124,7 @@ export class Chat {
       className: 'chat-sheet',
       onClose: () => {
         this.sheet = null;
+        clearInterval(ticking);
         view?.removeEventListener('resize', fit);
         view?.removeEventListener('scroll', fit);
       },
@@ -144,6 +146,7 @@ export class Chat {
     view?.addEventListener('resize', fit);
     view?.addEventListener('scroll', fit);
     this._paint();
+    const ticking = setInterval(() => this._tick(), 250);
     this.log.scrollTop = this.log.scrollHeight;
     if (matchMedia('(pointer: fine)').matches) input.focus(); // sur téléphone, on laisse d'abord lire
   }

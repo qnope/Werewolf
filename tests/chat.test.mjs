@@ -33,7 +33,7 @@ test('un message reçu deux fois n’est publié qu’une fois, et le chat reste
   assert.ok(say(room, null, ANA, 'Bonjour', 7));
   assert.ok(!say(room, null, ANA, 'Bonjour', 7));
   assert.ok(say(room, null, BOB, 'Bonjour', 7), 'les numéros sont propres à chacun');
-  for (const id of [null, '8', 1.5, NaN]) assert.ok(!say(room, null, ANA, 'Bonjour', id));
+  for (const id of [null, '8', 1.5, NaN, 6]) assert.ok(!say(room, null, ANA, 'Bonjour', id));
   assert.deepEqual(room.chat.list[0], { n: 1, by: 'ana', who: 'Ana', text: 'Bonjour', round: 2, id: 7 });
   // Un joueur conduit par le créateur n'a pas besoin de numéro.
   assert.ok(say(room, null, CLEO, 'Salut') && say(room, null, CLEO, 'Salut'));
@@ -137,7 +137,7 @@ test('un message attend son tour, se renvoie sans réponse, et redevient un brou
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const sent = [];
   const bar = {};
-  const chat = new Chat({ me: 'ana', now: () => 50, send: async () => { sent.push(chat.pending[1]); } });
+  const chat = new Chat({ me: 'ana', now: () => 50, send: async ([, text]) => { sent.push(text); } });
   chat.mount(bar);
   const show = (phase, list) => chat.update({ pub: { phase, round: 1, chat: list }, art: null });
   show('cards', []);
