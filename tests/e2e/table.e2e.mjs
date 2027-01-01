@@ -98,3 +98,51 @@ test('chaque rôle se joue depuis la table, jusqu’au dénouement', async () =>
   }
   await page.close();
 });
+
+test('on voit sa carte dès qu’on la découvre, et tout le monde voit celle que retourne le Divinateur', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 664 } });
+  await page.goto(server.url);
+  const seen = await page.evaluate(async () => {
+    const { newGame, advance, act, publicView, privateView } = await import('/js/online/engine.js');
+    const { Game } = await import('/js/online/game.js');
+    const pause = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
+    const root = document.getElementById('app');
+    const players = ['Ana', 'Bob', 'Cléo'].map((name, i) => ({ id: `u${i}`, name }));
+    let g;
+    do g = newGame({ round: 1, players, deck: { voyante: 1, divinateur: 1, chasseur: 1, villageois: 3 }, settings: {} }, 1e6); while (`${g.first}` !== 'voyante,divinateur,chasseur');
+    let now = g.clock.start;
+    const game = new Game({ root, net: { uid: 'u0', now: () => now, act: async () => {} }, code: 'BCDFG', narrator: { on: true, say() {}, hush() {} }, getHost: () => null, menu() {}, pace: 1 });
+    const show = () => game.update({ pub: { host: 'u0', ...publicView(g) }, priv: privateView(g, 0), online: { u0: true, u1: true, u2: true }, link: true });
+    const sheet = () => ({ up: !!document.querySelector('.reveal .pc.up .pc-front'), facts: !!document.querySelector('.reveal-facts').offsetParent, text: document.querySelector('.reveal-facts h2').textContent });
+    show();
+    root.querySelector('[data-act="peek"]').click();
+    const before = sheet();
+    await pause(500);
+    const after = sheet();
+    document.querySelector('[data-act="seen"]').click();
+
+    const tags = () => [...root.querySelectorAll('.chair-tag:not([hidden])')].map((el) => el.textContent);
+    const until = (goal) => { while (!(g.step === goal || g.phase === goal)) { now = g.clock.end; advance(g, now); } now = g.clock.from + 1; };
+    until('divinateur');
+    act(g, 1, { type: 'pick', key: g.priv[1].prompt.key, mode: 'seat', targets: [2] }, now);
+    show();
+    const night = { tags: tags(), faces: root.querySelectorAll('.table .pc-front').length };
+    until('day');
+    show();
+    await pause(50);
+    const day = { tags: tags(), faces: root.querySelectorAll('.table .pc.up .pc-front').length, note: root.querySelector('.dock .note').textContent };
+    until('vote');
+    show();
+    const vote = { tags: tags(), faces: root.querySelectorAll('.table .pc.up .pc-front').length };
+    game.destroy();
+    return { before, after, night, day, vote };
+  });
+  assert.equal(seen.before.facts, false, 'le rôle n’est pas écrit sous une carte encore de dos');
+  assert.deepEqual([seen.after.up, seen.after.facts], [true, true], 'la carte se retourne toute seule');
+  assert.match(seen.after.text, /Voyante/);
+  assert.deepEqual(seen.night, { tags: [], faces: 0 }, 'la nuit, les autres dorment');
+  assert.deepEqual([seen.day.tags, seen.day.faces], [['Chasseur'], 1]);
+  assert.match(seen.day.note, /La carte de Cléo est face visible.*Chasseur/);
+  assert.deepEqual(seen.vote, { tags: ['Chasseur'], faces: 1 });
+  await page.close();
+});

@@ -91,8 +91,7 @@ const phase = (page, name) => page.waitForSelector(`.view-game[data-phase="${nam
 async function peek({ page }) {
   await phase(page, 'cards');
   await page.click('[data-act="peek"]');
-  assert.equal(await page.locator('.reveal .pc-front').isVisible(), true);
-  await page.click('[data-act="flip"]');
+  await page.waitForSelector('.reveal .pc.up');
   const title = await page.textContent('.reveal-facts h2');
   await page.click('[data-act="seen"]');
   await page.waitForSelector('.reveal', { state: 'detached' });

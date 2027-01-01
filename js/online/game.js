@@ -186,7 +186,7 @@ export class Game {
       seats: pub.players.map((p, s) => ({
         eyes: everyone || (awake && (s === this.me || priv.tags[s])) ? 'open' : 'closed',
         away: !this.online[p.id],
-        tag: awake ? priv.tags[s] : null,
+        tag: awake ? priv.tags[s] : pub.shown[s] ? ROLE_BY_ID[pub.shown[s]].name : null,
         badge: pub.ready.includes(s) || pub.voted.includes(s) ? 'check' : null,
         face: see.seats[s] || pub.shown[s] || null,
         mark: pub.marks ? see.marks[s] || 'hidden' : null,
@@ -220,10 +220,16 @@ export class Game {
       body = this.stage < 3 ? '' : host ? html`<div class="ask-actions"><button class="btn primary" data-act="again">Nouvelle manche</button></div>` : html`<p class="whisper">Le créateur de la partie peut lancer une nouvelle manche.</p>`;
     } else if (pub.phase === 'day') {
       const art = priv?.art && ARTIFACTS[priv.art];
-      body = html`${art ? html`<div class="note"><p><b>Un artefact est posé sur ta carte : ${art.name}.</b> ${art.note}</p></div>` : ''}
+      body = html`${this._turned()}${art ? html`<div class="note"><p><b>Un artefact est posé sur ta carte : ${art.name}.</b> ${art.note}</p></div>` : ''}
         ${host ? html`<div class="ask-actions"><button class="btn ghost" data-act="more">+ 1 min</button><button class="btn primary" data-act="vote">Passer au vote</button></div>` : html`<p class="whisper">Débattez, bluffez, accusez : qui est un monstre ?</p>`}`;
     } else body = this._ask();
     put(this.at.dock, body);
+  }
+
+  /** Carte retournée par le Divinateur : toute la table la découvre au réveil, en grand et avec son nom. */
+  _turned() {
+    if (this.priv?.art === 'honte') return ''; // la table lui est cachée
+    return Object.entries(this.pub.shown).map(([s, id]) => html`<div class="note"><span class="note-art"><button data-act="role" data-id="${id}" aria-label="Fiche : ${ROLE_BY_ID[id].name}">${face('turned', id)}</button></span><p><b>${Number(s) === this.me ? 'Ta carte est' : `La carte de ${this.pub.players[s].name} est`} face visible : ${ROLE_BY_ID[id].name}.</b> Le Divinateur l’a retournée cette nuit.</p></div>`);
   }
 
   _ask() {
@@ -377,27 +383,24 @@ export class Game {
 
   _closeSheets() { [...this.sheets].forEach((sheet) => sheet.close()); }
 
-  /** La carte reçue, à retourner soi-même. */
+  /** La carte reçue : elle arrive de dos et se retourne toute seule. */
   _openCard() {
     const id = this.priv?.card;
     if (!id) return;
-    const sheet = this._open(html`<div class="reveal"><p class="reveal-hint">Touche la carte pour la retourner, à l’abri des regards.</p>
-      <button class="reveal-card" data-act="flip" aria-label="Retourner ma carte">${flipCard('reveal', id, 'full')}</button>
+    const sheet = this._open(html`<div class="reveal"><div class="reveal-card" role="img" aria-label="Ta carte : ${ROLE_BY_ID[id].name}">${flipCard('reveal', id, 'full')}</div>
       <div class="reveal-facts" hidden><h2>Tu es : ${ROLE_BY_ID[id].name}</h2><p class="sheet-chips"><span class="tag team-${ROLE_BY_ID[id].team}">${TEAMS[ROLE_BY_ID[id].team].name}</span></p>${roleFacts(id)}</div></div>
       <div class="sheet-actions"><button class="btn primary" data-act="seen" disabled>C’est vu, je la repose</button></div>`, {
-      onTap: (act, btn) => {
-        if (act === 'flip') {
-          btn.querySelector('.pc').classList.add('up');
-          btn.setAttribute('aria-label', `Ta carte : ${ROLE_BY_ID[id].name}`);
-          sheet.el.querySelector('.reveal-facts').hidden = false;
-          sheet.el.querySelector('.reveal-hint').hidden = true;
-          sheet.el.querySelector('[data-act="seen"]').disabled = false;
-        } else if (act === 'seen') {
-          this._send({ type: 'ready', key: this.priv.readyKey });
-          sheet.close();
-        }
+      onTap: (act) => {
+        if (act !== 'seen') return;
+        this._send({ type: 'ready', key: this.priv.readyKey });
+        sheet.close();
       },
     });
+    setTimeout(() => {
+      sheet.el.querySelector('.pc').classList.add('up');
+      sheet.el.querySelector('.reveal-facts').hidden = false;
+      sheet.el.querySelector('[data-act="seen"]').disabled = false;
+    }, 350);
   }
 
   _openRoles() {
