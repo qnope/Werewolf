@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ROLES, SCRIPT } from '../js/data.js';
-import { buildSequence, marksNeeded, stepsOf, totalCards } from '../js/sequence.js';
+import { buildSequence, marksNeeded, stepsOf, totalCards, playersFor } from '../js/sequence.js';
 import { intonate, splitClauses, PROFILES } from '../js/voice.js';
 import * as W from '../js/winner.js';
 import { roleArt, markArt } from '../js/art.js';
@@ -77,6 +77,13 @@ test('découpage et intonations', () => {
   for (const id of Object.keys(PROFILES)) for (const s of intonate('Rôle, réveille-toi. Tu peux agir, ou non.', 'wake', id, { speed: 1.3 })) {
     assert.ok(s.pitch >= 0.1 && s.pitch <= 2 && s.rate >= 0.5 && s.rate <= 1.8 && s.volume > 0 && s.volume <= 1);
   }
+});
+
+test('le nombre de joueurs se déduit des cartes : une par joueur et trois au milieu', () => {
+  assert.equal(playersFor({ loupgarou: 2, voyante: 1, voleur: 1, sorciere: 1, insomniaque: 1, villageois: 2 }), 5);
+  assert.equal(playersFor({ loupgarou: 2, voyante: 1, villageois: 3 }), 3);
+  assert.equal(playersFor({ voyante: 1 }), 0);
+  assert.equal(playersFor({}), 0);
 });
 
 const all = W.defaultConfig();

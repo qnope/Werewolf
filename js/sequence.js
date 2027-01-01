@@ -54,9 +54,12 @@ export function totalCards(selection) {
   return Object.entries(selection || {}).reduce((n, [id, c]) => n + (ROLE_BY_ID[id] ? Math.max(0, c | 0) : 0), 0);
 }
 
-/** Cartes attendues : une par joueur et trois au milieu. */
-export function cardsExpected(players) {
-  return players + 3;
+export const MIN_PLAYERS = 3;
+export const MAX_PLAYERS = 10;
+
+/** Nombre de joueurs déduit des cartes choisies : une carte par joueur et trois au milieu. */
+export function playersFor(selection) {
+  return Math.max(0, totalCards(selection) - 3);
 }
 
 /** Durée estimée de la nuit, en secondes. */

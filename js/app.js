@@ -1,5 +1,5 @@
 import { ROLES, ROLE_BY_ID, TEAMS, SCRIPT, LINES, PHASE_NAMES } from './data.js';
-import { buildSequence, stepsOf, marksNeeded, totalCards, cardsExpected, estimateDuration, makeContext } from './sequence.js';
+import { buildSequence, stepsOf, marksNeeded, totalCards, playersFor, MIN_PLAYERS, MAX_PLAYERS, estimateDuration, makeContext } from './sequence.js';
 import { Voice } from './voice.js';
 import { NightPlayer } from './night.js';
 import { roleArt, markArt } from './art.js';
@@ -12,7 +12,6 @@ const voice = new Voice();
 const KEY = 'werewolf.v1';
 const DEFAULTS = {
   selection: { loupgarou: 2, voyante: 1, voleur: 1, sorciere: 1, insomniaque: 1, villageois: 2 },
-  players: 5,
   wait: 5, // temps d'action, en secondes (5 à 15)
   discuss: 5, // discussion, en minutes
   voiceURI: '',
@@ -26,7 +25,7 @@ function load() {
   try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* réglages illisibles : on repart des valeurs par défaut */ }
   const s = { ...DEFAULTS, ...saved };
   s.selection = Object.fromEntries(Object.entries(s.selection || {}).filter(([id, n]) => ROLE_BY_ID[id] && n > 0).map(([id, n]) => [id, clamp(n | 0, 1, ROLE_BY_ID[id].max)]));
-  s.players = clamp(s.players | 0 || 5, 3, 10);
+  delete s.players; // ancien réglage : le nombre de joueurs se déduit désormais des rôles
   s.wait = clamp(Math.round(+s.wait) || 5, 5, 15);
   s.discuss = clamp(Math.round(+s.discuss) || 5, 1, 15);
   s.speed = clamp(+s.speed || 1, 0.7, 1.3);
@@ -120,10 +119,7 @@ function renderSetup() {
     <section class="panel">
       <div class="row">
         <div><h2>Joueurs</h2><p class="muted" id="cards-line"></p></div>
-        <div class="stepper" role="group" aria-label="Nombre de joueurs">
-          <button data-act="players-less" aria-label="Un joueur de moins">−</button><output id="players">${S.players}</output>
-          <button data-act="players-more" aria-label="Un joueur de plus">+</button>
-        </div>
+        <output class="players-count" id="players" aria-label="Nombre de joueurs"></output>
       </div>
       <p class="notice" id="cards-note" hidden></p>
     </section>
@@ -166,17 +162,20 @@ function renderSetup() {
 
   function refreshSummary() {
     const total = totalCards(S.selection);
-    const need = cardsExpected(S.players);
-    $('players').textContent = S.players;
-    $('cards-line').textContent = `${total} carte${total > 1 ? 's' : ''} choisie${total > 1 ? 's' : ''} sur ${need} (une par joueur et 3 au milieu)`;
+    const players = playersFor(S.selection);
+    const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
+    $('players').textContent = players;
+    $('cards-line').textContent = `${plural(total, 'carte')} : une par joueur et 3 au milieu`;
     const notes = [];
-    if (total < need) notes.push(`Il manque ${need - total} carte${need - total > 1 ? 's' : ''}.`);
-    if (total > need) notes.push(`Il y a ${total - need} carte${total - need > 1 ? 's' : ''} en trop.`);
-    if (S.selection.loupalpha) notes.push('Loup alpha : ajoutez une carte Loup-Garou supplémentaire au milieu.');
+    const valid = players >= MIN_PLAYERS && players <= MAX_PLAYERS;
+    if (players < MIN_PLAYERS) notes.push(`Ajoutez encore ${plural(MIN_PLAYERS + 3 - total, 'carte')} : il en faut au moins ${MIN_PLAYERS + 3} pour jouer à ${MIN_PLAYERS}.`);
+    if (players > MAX_PLAYERS) notes.push(`Retirez ${plural(players - MAX_PLAYERS, 'carte')} : le jeu se joue à ${MAX_PLAYERS} au maximum.`);
+    if (S.selection.loupalpha) notes.push('Loup alpha : posez en plus une carte Loup-Garou au milieu, elle ne compte pas ici.');
     const note = $('cards-note');
     note.hidden = !notes.length;
     note.textContent = notes.join(' ');
-    note.classList.toggle('ok', total === need);
+    note.classList.toggle('ok', valid);
+    $('players').classList.toggle('off', !valid);
     const events = buildSequence(S.selection);
     $('duration').textContent = `environ ${fmtDuration(estimateDuration(events, S.wait))}`;
     const marks = marksNeeded(S.selection);
@@ -234,8 +233,6 @@ function renderSetup() {
       if (S.selection[id]) delete S.selection[id]; else S.selection[id] = Math.min(role.max, DEFAULT_COUNT[id] || 1);
     } else if (act === 'more') S.selection[id] = clamp((S.selection[id] || 0) + 1, 1, role.max);
     else if (act === 'less') S.selection[id] = clamp((S.selection[id] || 0) - 1, 1, role.max);
-    else if (act === 'players-more') S.players = clamp(S.players + 1, 3, 10);
-    else if (act === 'players-less') S.players = clamp(S.players - 1, 3, 10);
     else if (act === 'listen') { const l = sampleLine(role); if (l) voice.say(l.text, { role: id, kind: l.kind }); return; }
     else if (act === 'test') { voice.say('Voyante, réveille-toi. Tu peux regarder soit la carte d’un autre joueur, soit deux cartes au centre de la table.', { role: 'voyante', kind: 'wake' }); return; }
     else if (act === 'start') { save(); show(renderNight); return; }
