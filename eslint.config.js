@@ -2,7 +2,7 @@ import js from '@eslint/js';
 import globals from 'globals';
 
 export default [
-  { ignores: ['node_modules/'] },
+  { ignores: ['node_modules/', 'js/vendor/'] },
   js.configs.recommended,
   {
     rules: {
@@ -15,5 +15,5 @@ export default [
   { files: ['js/**/*.js'], languageOptions: { globals: globals.browser } },
   { files: ['tests/**/*.mjs', 'tools/**/*.mjs', 'eslint.config.js'], languageOptions: { globals: globals.node } },
   // Le code exécuté dans la page par Playwright utilise aussi les globales du navigateur.
-  { files: ['tests/e2e/**/*.mjs'], languageOptions: { globals: { ...globals.node, ...globals.browser } } },
+  { files: ['tests/e2e/**/*.mjs', 'tests/online/partie.e2e.mjs'], languageOptions: { globals: { ...globals.node, ...globals.browser } } },
 ];

@@ -1,0 +1,87 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "games": {
+      "$code": {
+        // Supprimer toute la partie : son créateur, ou n'importe qui si elle a plus de deux jours.
+        ".write": "auth != null && data.exists() && !newData.exists() && (data.child('meta/host').val() === auth.uid || data.child('meta/at').val() < now - 172800000)",
+        ".validate": "$code.matches(/^[BCDFGHJKLMNPQRSTVWXZ]{5}$/) && newData.hasChild('meta')",
+
+        // Qui a créé la partie, et accepte-t-elle encore du monde ? Visible par qui connaît le code.
+        "meta": {
+          ".read": "auth != null",
+          ".write": "auth != null && newData.child('host').val() === auth.uid && (!data.exists() || data.child('host').val() === auth.uid)",
+          ".validate": "newData.hasChildren(['host', 'open', 'at'])",
+          "host": { ".validate": "newData.isString()" },
+          "open": { ".validate": "newData.isBoolean()" },
+          "at": { ".validate": "newData.val() === now || newData.val() === data.val()" },
+          "$other": { ".validate": false }
+        },
+
+        // Les joueurs à table. Chacun s'inscrit soi-même tant que la partie est ouverte ; le créateur peut retirer quelqu'un.
+        "players": {
+          ".read": "auth != null && data.child(auth.uid).exists()",
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".write": "auth != null && ((auth.uid === $uid && (!newData.exists() || root.child('games/' + $code + '/meta/open').val() === true)) || (!newData.exists() && root.child('games/' + $code + '/meta/host').val() === auth.uid))",
+            ".validate": "newData.hasChildren(['name', 'at'])",
+            "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16" },
+            "at": { ".validate": "newData.val() === now || newData.val() === data.val()" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        // Qui est connecté en ce moment.
+        "online": {
+          ".read": "auth != null && root.child('games/' + $code + '/players/' + auth.uid).exists()",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && (!newData.exists() || root.child('games/' + $code + '/players/' + auth.uid).exists())",
+            ".validate": "newData.val() === true"
+          }
+        },
+
+        // Ce que toute la table peut voir.
+        "public": {
+          ".read": "auth != null && root.child('games/' + $code + '/players/' + auth.uid).exists()",
+          ".write": "auth != null && root.child('games/' + $code + '/meta/host').val() === auth.uid",
+          ".validate": "newData.isString() && newData.val().length <= 60000"
+        },
+
+        // Ce qu'un seul joueur peut voir : sa carte, ce qu'il apprend, ce qu'on lui demande.
+        "private": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".write": "auth != null && root.child('games/' + $code + '/meta/host').val() === auth.uid",
+            ".validate": "newData.isString() && newData.val().length <= 30000"
+          }
+        },
+
+        // Les gestes des joueurs : chacun écrit les siens, seul le créateur les lit.
+        "actions": {
+          ".read": "auth != null && root.child('games/' + $code + '/meta/host').val() === auth.uid",
+          "$uid": {
+            ".write": "auth != null && ((auth.uid === $uid && root.child('games/' + $code + '/players/' + auth.uid).exists()) || (!newData.exists() && root.child('games/' + $code + '/meta/host').val() === auth.uid))",
+            ".validate": "newData.isString() && newData.val().length <= 300"
+          }
+        },
+
+        // L'état complet de la partie, pour que le créateur puisse la reprendre après une coupure.
+        "secret": {
+          ".read": "auth != null && root.child('games/' + $code + '/meta/host').val() === auth.uid",
+          ".write": "auth != null && root.child('games/' + $code + '/meta/host').val() === auth.uid",
+          ".validate": "newData.isString() && newData.val().length <= 200000"
+        },
+
+        // L'onglet qui fait tourner la partie chez le créateur (un seul à la fois).
+        "tab": {
+          ".read": "auth != null && root.child('games/' + $code + '/meta/host').val() === auth.uid",
+          ".write": "auth != null && root.child('games/' + $code + '/meta/host').val() === auth.uid",
+          ".validate": "newData.isString() && newData.val().length <= 40"
+        },
+
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

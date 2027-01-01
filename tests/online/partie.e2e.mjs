@@ -1,0 +1,257 @@
+// Parties en ligne complètes : plusieurs navigateurs, reliés par un vrai Firebase local (émulateurs).
+// À lancer avec `npm run online`. La partie est accélérée, et la voix remplacée par une voix muette.
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { serve } from '../../tools/serve.mjs';
+
+const ONLINE = {
+  config: { apiKey: 'demo', projectId: 'demo-werewolf', databaseURL: 'http://127.0.0.1:9000?ns=demo-werewolf-default-rtdb' },
+  emulators: { auth: 'http://127.0.0.1:9099', database: ['127.0.0.1', 9000] },
+};
+
+let server;
+let browser;
+
+before(async () => {
+  server = await serve();
+  browser = await chromium.launch();
+});
+
+after(async () => {
+  await browser?.close();
+  await server?.close();
+});
+
+// ---------- un téléphone ----------
+async function phone({ pace = 0.06, online = true } = {}) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 664 } });
+  context.setDefaultTimeout(8000);
+  await context.addInitScript((setup) => {
+    window.__WEREWOLF_ONLINE__ = setup;
+    window.__said = [];
+    window.speechSynthesis.speak = (u) => { window.__said.push(u.text); setTimeout(() => u.onend?.(), 5); };
+  }, online ? { ...ONLINE, pace } : null);
+  const errors = [];
+  return { context, errors, page: await tab({ context, errors }) };
+}
+
+async function tab({ context, errors }, hash = '') {
+  const page = await context.newPage();
+  page.on('pageerror', (e) => errors.push(e.stack || String(e)));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto(server.url + hash);
+  return page;
+}
+
+async function create(name, opts) {
+  const host = await phone(opts);
+  const { page } = host;
+  await page.click('[data-act="online-create"]');
+  await page.fill('input[name="name"]', name);
+  await page.click('[type="submit"]');
+  await page.waitForSelector('.view-lobby .code');
+  return { ...host, name, code: (await page.textContent('.code')).trim() };
+}
+
+async function join(code, name, opts) {
+  const guest = await phone(opts);
+  const { page } = guest;
+  await page.click('[data-act="online-join"]');
+  await page.fill('input[name="name"]', name);
+  await page.fill('input[name="code"]', code.toLowerCase());
+  await page.click('[type="submit"]');
+  return { ...guest, name };
+}
+
+const add = (page, id) => page.click(`.picker [data-act="add"][data-id="${id}"]`);
+
+/** Crée une partie, fait entrer les invités et compose le paquet au fil des arrivées, comme le fait le créateur. */
+async function table(names, deck, opts) {
+  const host = await create(names[0], opts);
+  await host.page.click('[data-act="pick"]');
+  for (const id of deck.slice(0, 4)) await add(host.page, id);
+  await host.page.waitForSelector('.picker', { state: 'detached' });
+  const guests = [];
+  for (const [i, name] of names.slice(1).entries()) {
+    const guest = await join(host.code, name, opts);
+    // Le créateur est prévenu de l'arrivée, et on lui demande aussitôt une carte de plus.
+    await host.page.waitForSelector('.picker .news');
+    assert.match(await host.page.textContent('.picker .news'), /a rejoint la table/);
+    await add(host.page, deck[4 + i]);
+    await host.page.waitForSelector('.picker', { state: 'detached' });
+    guests.push(guest);
+  }
+  return [host, ...guests];
+}
+
+const phase = (page, name) => page.waitForSelector(`.view-game[data-phase="${name}"]`, { timeout: 45000 });
+
+/** Regarde sa carte et la repose. Retourne le nom du rôle reçu. */
+async function peek({ page }) {
+  await phase(page, 'cards');
+  await page.click('[data-act="peek"]');
+  assert.equal(await page.locator('.reveal .pc-front').isVisible(), true);
+  await page.click('[data-act="flip"]');
+  const title = await page.textContent('.reveal-facts h2');
+  await page.click('[data-act="seen"]');
+  await page.waitForSelector('.reveal', { state: 'detached' });
+  return title.replace(/^Tu es\s*:\s*/, '');
+}
+
+/** Un joueur automatique, dans la page : touche ce qui peut l'être, puis valide. */
+const robot = ({ page }) => page.evaluate(() => {
+  window.__robot ??= { moves: 0 };
+  setInterval(() => {
+    const ok = document.querySelector('.dock [data-act="confirm"]:not(:disabled)');
+    if (ok) { window.__robot.moves++; ok.click(); return; }
+    const choices = document.querySelectorAll('.table .spot.can:not(.on)');
+    choices[Math.floor(Math.random() * choices.length)]?.click();
+  }, 70);
+});
+
+const verdict = async ({ page }) => {
+  await phase(page, 'end');
+  await page.waitForSelector('.cast');
+  return page.evaluate(() => ({
+    title: document.querySelector('.tale h1').textContent,
+    cast: [...document.querySelectorAll('.cast li')].map((li) => ({ name: li.querySelector('b').textContent, role: li.querySelector('div p:nth-child(2)').textContent })),
+    story: [...document.querySelectorAll('.story h3')].map((h) => h.textContent),
+  }));
+};
+
+const noErrors = (phones) => { for (const p of phones) assert.deepEqual(p.errors, [], `erreurs chez ${p.name}`); };
+const leave = (phones) => Promise.all(phones.map((p) => p.context.close()));
+
+// ---------- les parties ----------
+describe('partie en ligne', { concurrency: 3 }, () => {
+  it('se joue à cinq, du code au dénouement, puis se rejoue', { timeout: 90000 }, async () => {
+    const players = await table(['Antoine', 'Léa', '<b id=x>Bob</b>', 'Zoé', 'zoé'], ['loupgarou', 'voyante', 'voleur', 'sorciere', 'cupidon', 'insomniaque', 'loupgarou', 'tanneur']);
+    const [host, lea] = players;
+
+    // Les pseudos sont affichés tels quels, jamais interprétés, et deux joueurs ne portent pas le même nom.
+    await host.page.waitForFunction(() => document.querySelectorAll('.guests li').length === 5);
+    const guests = await lea.page.$$eval('.guest-name', (els) => els.map((el) => el.firstChild.textContent.trim()));
+    assert.deepEqual(guests, ['Antoine', 'Léa', '<b id=x>Bob</b>', 'Zoé', 'zoé 2']);
+    assert.equal(await lea.page.$('#x'), null);
+    assert.equal(await lea.page.$('[data-act="launch"]'), null, 'seul le créateur distribue');
+
+    await host.page.click('[data-act="launch"]');
+    const roles = await Promise.all(players.map(peek));
+    await Promise.all(players.map(robot));
+    await Promise.all(players.map((p) => phase(p.page, 'day')));
+    await host.page.click('[data-act="vote"]');
+    const ends = await Promise.all(players.map(verdict));
+
+    // Tout le monde voit la même fin, et chacun avait bien la carte qu'on lui avait montrée.
+    for (const end of ends) assert.deepEqual(end, ends[0]);
+    assert.match(ends[0].title, /gagne|gagnant/);
+    ends[0].cast.forEach(({ role }, s) => assert.ok(role.startsWith(roles[s]), `${role} / ${roles[s]}`));
+    assert.equal(ends[0].story.at(-1), 'Le vote');
+    const moves = await Promise.all(players.map((p) => p.page.evaluate(() => window.__robot.moves)));
+    assert.ok(moves.every((n) => n >= 1), `chacun a au moins voté : ${moves}`);
+
+    // L'histoire est racontée sur chaque téléphone, sans rien dire de privé.
+    for (const p of players) {
+      const said = await p.page.evaluate(() => window.__said.join(' '));
+      assert.match(said, /Voyante, réveille-toi/);
+      assert.match(said, /Une boule de cristal/);
+    }
+
+    await host.page.click('[data-act="again"]');
+    await Promise.all(players.map((p) => p.page.waitForSelector('.view-lobby')));
+    await host.page.click('[data-act="launch"]:not(:disabled)');
+    await Promise.all(players.map((p) => phase(p.page, 'cards')));
+    noErrors(players);
+    await leave(players);
+  });
+
+  it('survit aux rechargements et au départ du créateur', { timeout: 90000 }, async () => {
+    const players = await table(['Antoine', 'Léa', 'Karim'], ['loupgarou', 'voyante', 'voleur', 'sorciere', 'villageois', 'insomniaque'], { pace: 0.1 });
+    const [host, lea, karim] = players;
+    await host.page.click('[data-act="launch"]');
+    const mine = await peek(lea);
+
+    // Une joueuse recharge la page : elle retrouve sa place et sa carte.
+    await lea.page.reload();
+    await phase(lea.page, 'cards');
+    await lea.page.click('[data-act="book"]');
+    assert.ok((await lea.page.textContent('.sheet .book')).includes(mine));
+    await lea.page.click('.sheet [data-act="close"]');
+
+    await peek(host);
+    await peek(karim);
+    await phase(lea.page, 'night');
+
+    // Le créateur disparaît : l'histoire l'attend, puis reprend à son retour.
+    await host.page.close();
+    await lea.page.waitForFunction(() => /attend le retour de Antoine/.test(document.querySelector('[data-at="wait"]:not([hidden])')?.textContent || ''), null, { timeout: 20000 });
+    host.page = await tab(host, `#${host.code}`);
+    await phase(host.page, 'night');
+    await lea.page.waitForSelector('[data-at="wait"]', { state: 'hidden', timeout: 15000 });
+
+    // Un deuxième onglet du créateur prend la conduite, et le premier le dit.
+    const first = host.page;
+    host.page = await tab(host, `#${host.code}`);
+    await first.waitForSelector('.sheet:has-text("Partie ouverte ailleurs")');
+    await first.close();
+
+    await Promise.all(players.map(robot));
+    await Promise.all(players.map((p) => phase(p.page, 'day')));
+    await host.page.click('[data-act="vote"]');
+    const ends = await Promise.all(players.map(verdict));
+    assert.deepEqual(ends[1], ends[0]);
+
+    // Il ferme la partie : les autres sont prévenus et reviennent à l'entrée.
+    await host.page.click('[data-act="menu"]');
+    await host.page.click('.sheet [data-act="leave"]');
+    await host.page.waitForSelector('.view-setup');
+    await Promise.all([lea, karim].map((p) => p.page.waitForSelector('.view-entry [role="alert"]:has-text("Le créateur a fermé la partie.")')));
+    noErrors(players);
+    await leave(players);
+  });
+
+  it('accueille, prévient et refuse comme il faut', { timeout: 60000 }, async () => {
+    const lost = await join('BCDFG', 'Perdu');
+    await lost.page.waitForSelector('[role="alert"]:has-text("Aucune partie ne porte le code BCDFG")');
+
+    const players = await table(['Antoine', 'Léa', 'Karim', 'Zoé'], ['loupgarou', 'loupgarou', 'voyante', 'voleur', 'villageois', 'villageois', 'villageois']);
+    const [host, lea, karim] = players;
+
+    // Une invitation ouvre directement l'entrée, avec le code déjà écrit.
+    const invited = await phone();
+    await invited.page.goto('about:blank');
+    await invited.page.goto(`${server.url}#${host.code}`);
+    await invited.page.waitForSelector('input[name="code"]');
+    assert.equal(await invited.page.inputValue('input[name="code"]'), host.code);
+
+    // Une joueuse part d'elle-même, un autre est retiré : le créateur doit enlever des cartes pour jouer.
+    await lea.page.click('[data-act="menu"]');
+    await lea.page.click('.sheet [data-act="leave"]');
+    await lea.page.waitForSelector('.view-setup');
+    await host.page.click('[data-act="kick"][aria-label="Retirer Karim"]');
+    await host.page.click('.sheet [data-act="yes"]');
+    await karim.page.waitForSelector('[role="alert"]:has-text("Tu n’es plus à cette table")');
+    await host.page.waitForFunction(() => document.querySelectorAll('.guests li:not(.empty)').length === 2);
+    assert.equal(await host.page.isDisabled('[data-act="launch"]'), true);
+
+    // Il manque un joueur : l'invité entre, la partie démarre, et la porte se ferme derrière lui.
+    await invited.page.fill('input[name="name"]', 'Inès');
+    await invited.page.click('[type="submit"]');
+    await host.page.waitForFunction(() => document.querySelectorAll('.guests li:not(.empty)').length === 3);
+    await host.page.click('.deck [data-act="less"][aria-label$="Villageois"]');
+    await host.page.click('[data-act="launch"]:not(:disabled)');
+    await phase(invited.page, 'cards');
+    await karim.page.click('[type="submit"]');
+    await karim.page.waitForSelector('[role="alert"]:has-text("Cette partie a déjà commencé")');
+    noErrors([lost, invited, ...players]);
+    await leave([lost, invited, ...players]);
+  });
+
+  it('reste annoncée mais fermée tant que Firebase n’est pas relié', async () => {
+    const { FIREBASE_CONFIG } = await import('../../js/online/config.js');
+    const visitor = await phone({ online: false });
+    assert.equal(await visitor.page.isDisabled('[data-act="online-create"]'), !FIREBASE_CONFIG);
+    await leave([visitor]);
+  });
+});

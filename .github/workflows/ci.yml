@@ -1,5 +1,5 @@
 # Intégration continue : à chaque push, on vérifie le code, on lance les tests de la logique,
-# puis on joue une partie complète dans un vrai navigateur.
+# puis on joue une partie complète dans un vrai navigateur, et une autre en ligne à plusieurs navigateurs.
 # Sur main, si tout est vert, le site est publié (GitHub Pages sert la branche gh-pages).
 name: CI
 
@@ -51,9 +51,26 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
 
+  online:
+    name: Partie en ligne, avec un Firebase local
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4 # pour les émulateurs Firebase
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run online
+
   publish:
     name: Publication du site
-    needs: [lint, unit, e2e]
+    needs: [lint, unit, e2e, online]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

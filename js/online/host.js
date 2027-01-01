@@ -1,0 +1,169 @@
+// La conduite de la partie, chez son créateur : tient le salon, fait tourner le moteur et distribue à chacun sa vue.
+// L'état complet est gardé dans la partie « secret » de la base, lisible par lui seul, pour survivre à une coupure.
+import { newGame, advance, act, publicView, privateView, extendTalk, callVote, cardsMissing, blocker, DEFAULT_SETTINGS, LIMITS } from './engine.js';
+import { MAX_PLAYERS } from '../sequence.js';
+import { ROLES, ROLE_BY_ID } from '../data.js';
+
+const clamp = (v, [lo, hi]) => Math.min(hi, Math.max(lo, Math.round(v) || lo));
+
+export class Host {
+  /** on : { arrival(joueur), change(), lost() }. pace accélère la partie pendant les tests. */
+  constructor({ net, code, on, pace = 1, settings }) {
+    Object.assign(this, { net, code, on, pace });
+    this.room = { round: 1, deck: {}, settings: { ...DEFAULT_SETTINGS, ...settings }, known: [] };
+    this.g = null;
+    this.players = [];
+    this.sent = {};
+    this.handled = new Map();
+    this.up = true;
+    this.stops = [];
+  }
+
+  async start() {
+    const saved = await this.net.loadSecret(this.code);
+    if (saved) { this.room = saved.room; this.g = saved.g; }
+    const tab = Math.random().toString(36).slice(2);
+    this.stops.push(await this.net.claim(this.code, tab, () => { this.stop(); this.on.lost(); }));
+    this.ready = true;
+    this.stops.push(this.net.watchActions(this.code, (map) => this._actions(map)));
+    if (!this.g) return; // le salon sera publié à l'arrivée de la liste des joueurs
+    this._publish();
+    this._arm(1500);
+  }
+
+  stop() {
+    this.ready = false;
+    clearTimeout(this.timer);
+    this.stops.splice(0).forEach((stop) => stop());
+  }
+
+  // ---------- salon ----------
+  /** Reçoit la liste des inscrits à chaque changement. */
+  seat(map) {
+    const list = Object.entries(map).sort(([a, x], [b, y]) => x.at - y.at || (a < b ? -1 : 1)).map(([id, { name }]) => ({ id, name: String(name) }));
+    for (const extra of list.splice(MAX_PLAYERS)) this.net.kick(this.code, extra.id).catch(() => {});
+    // Deux joueurs ne portent jamais le même nom à table.
+    const taken = new Set();
+    for (const p of list) {
+      const base = p.name;
+      for (let i = 2; taken.has(p.name.toLowerCase()); i++) p.name = `${base} ${i}`;
+      taken.add(p.name.toLowerCase());
+    }
+    this.players = list;
+    const fresh = list.filter((p) => p.id !== this.net.uid && !this.room.known.includes(p.id));
+    this.room.known = list.map((p) => p.id);
+    if (!this.ready) return;
+    this._publish();
+    if (!this.g) fresh.forEach((p) => this.on.arrival(p));
+  }
+
+  get missing() { return cardsMissing(this.players.length, this.room.deck); }
+  get blocker() { return blocker(this.players.length, this.room.deck); }
+
+  /** Ajoute (delta 1) ou retire (delta -1) une carte du paquet. */
+  card(id, delta) {
+    const role = ROLE_BY_ID[id];
+    if (!role || this.g) return;
+    const count = Math.min(role.max, Math.max(0, (this.room.deck[id] || 0) + delta));
+    const deck = { ...this.room.deck, [id]: count };
+    this.room.deck = Object.fromEntries(ROLES.filter((r) => deck[r.id] > 0).map((r) => [r.id, deck[r.id]]));
+    this._publish();
+  }
+
+  set(name, value) {
+    this.room.settings = { ...this.room.settings, [name]: clamp(value, LIMITS[name]) };
+    this._publish();
+  }
+
+  kick(id) { return this.net.kick(this.code, id); }
+
+  // ---------- partie ----------
+  async launch() {
+    if (this.g || this.blocker) return;
+    await this.net.setOpen(this.code, false); // plus personne n'entre une fois les cartes distribuées
+    if (this.g || this.blocker) { await this.net.setOpen(this.code, true); return; }
+    const { round, deck, settings } = this.room;
+    this.g = newGame({ round, players: this.players, deck, settings, pace: this.pace }, this.net.now());
+    this._publish();
+    this._arm();
+  }
+
+  extend() { this._do(() => extendTalk(this.g, this.net.now())); }
+  vote() { this._do(() => callVote(this.g, this.net.now())); }
+
+  /** Retour au salon, avec les mêmes joueurs et le même paquet. */
+  async lobby() {
+    if (!this.g) return;
+    clearTimeout(this.timer);
+    const wipe = Object.fromEntries(this.g.players.flatMap(({ id }) => [[`private/${id}`, null], [`actions/${id}`, null]]));
+    this.g = null;
+    this.room.round++;
+    this.sent = {};
+    this.handled.clear();
+    this._publish(wipe);
+    await this.net.setOpen(this.code, true);
+  }
+
+  /** La liaison du créateur est coupée ou revenue : hors ligne, la partie attend. */
+  link(up) {
+    this.up = up;
+    if (up) this._arm(1500); // laisse arriver les gestes envoyés pendant l'absence
+  }
+
+  // ---------- rouages ----------
+  _do(change) {
+    if (!this.g) return;
+    change();
+    this._publish();
+    this._arm();
+  }
+
+  _actions(map) {
+    if (!this.g) return;
+    let changed = false;
+    for (const [id, text] of Object.entries(map)) {
+      if (this.handled.get(id) === text) continue;
+      this.handled.set(id, text);
+      const s = this.g.players.findIndex((p) => p.id === id);
+      let msg = null;
+      try { msg = JSON.parse(text); } catch { /* geste illisible : ignoré */ }
+      if (s >= 0 && msg && act(this.g, s, msg, this.net.now())) changed = true;
+    }
+    if (!changed) return;
+    this._publish();
+    this._arm();
+  }
+
+  _arm(atLeast = 0) {
+    clearTimeout(this.timer);
+    if (!this.ready || !this.g || this.g.phase === 'end') return;
+    this.timer = setTimeout(() => this._tick(), Math.max(atLeast, this.g.clock.end - this.net.now()));
+  }
+
+  _tick() {
+    if (!this.up) return; // link() relancera l'horloge
+    const late = this.net.now() - this.g.clock.end;
+    if (late < 0) { this._arm(); return; }
+    // Téléphone qui sort de veille : on laisse une chance aux gestes en attente avant de clore l'étape.
+    if (late > 4000 && !this.woke) { this.woke = true; this._arm(2500); return; }
+    this.woke = false;
+    advance(this.g, this.net.now());
+    this._publish();
+    this._arm();
+  }
+
+  _publish(extra = {}) {
+    if (!this.ready) return;
+    const { room, g } = this;
+    const table = g ? publicView(g) : { v: 1, phase: 'lobby', round: room.round, players: this.players, deck: room.deck, settings: room.settings };
+    const views = { secret: { room, g }, public: { host: this.net.uid, ...table } };
+    g?.players.forEach(({ id }, s) => { views[`private/${id}`] = privateView(g, s); });
+    const patch = { ...extra };
+    for (const [path, view] of Object.entries(views)) {
+      const text = JSON.stringify(view);
+      if (this.sent[path] !== text) { this.sent[path] = text; patch[path] = text; }
+    }
+    if (Object.keys(patch).length) this.net.write(this.code, patch).catch((e) => console.error(e));
+    this.on.change();
+  }
+}

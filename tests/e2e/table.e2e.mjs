@@ -1,0 +1,100 @@
+// L'écran de jeu en ligne, branché sur le vrai moteur mais sans réseau :
+// chacun des 28 rôles joue une partie entière, du bout du doigt, et l'histoire va jusqu'au dénouement.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { serve } from '../../tools/serve.mjs';
+
+let server;
+let browser;
+
+before(async () => {
+  server = await serve();
+  browser = await chromium.launch();
+});
+
+after(async () => {
+  await browser?.close();
+  await server?.close();
+});
+
+test('chaque rôle se joue depuis la table, jusqu’au dénouement', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 664 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.stack || String(e)));
+  await page.goto(server.url);
+
+  const report = await page.evaluate(async () => {
+    const { newGame, advance, act, publicView, privateView } = await import('/js/online/engine.js');
+    const { Game } = await import('/js/online/game.js');
+    const { ROLES } = await import('/js/data.js');
+    const pick = (list) => list[Math.floor(Math.random() * list.length)];
+    const root = document.getElementById('app');
+    const narrator = { on: true, say() {}, hush() {} };
+    const size = 7;
+    const players = Array.from({ length: size }, (_, i) => ({ id: `u${i}`, name: `Joueur ${i + 1}` }));
+    const online = Object.fromEntries(players.map(({ id }) => [id, true]));
+    const asked = new Set();
+    const refused = [];
+    const ends = [];
+
+    for (const { id: role } of ROLES) {
+      // Un paquet au hasard qui contient ce rôle, puis une donne où il me revient.
+      // Sans Comte : sa marque de Peur pourrait m'empêcher d'agir.
+      const deck = { [role]: 1 };
+      const room = { ...Object.fromEntries(ROLES.map((r) => [r.id, r.max - (r.id === role)])), comte: 0 };
+      for (let cards = 1; cards < size + 3; cards++) {
+        const more = pick(Object.keys(room).filter((id) => room[id] > 0));
+        room[more]--;
+        deck[more] = (deck[more] || 0) + 1;
+      }
+      let g;
+      do g = newGame({ round: 1, players, deck, settings: {} }, 1e6); while (g.first[0] !== role);
+
+      let now = g.clock.start;
+      const views = () => ({ pub: { host: 'u0', ...publicView(g) }, priv: privateView(g, 0), online, link: true });
+      const net = {
+        uid: 'u0', now: () => now,
+        act: async (code, msg) => { if (!act(g, 0, msg, now)) refused.push(`${role} / ${g.step} / ${JSON.stringify(msg)}`); game.update(views()); },
+      };
+      const game = new Game({ root, net, code: 'BCDFG', narrator, getHost: () => null, menu() {}, pace: 1e-6 });
+      game.update(views());
+      while (g.phase !== 'end') {
+        now = g.clock.from + 1; // mon rôle vient d'être appelé
+        game.update(views());
+        for (let turn = 0; turn < 4 && root.querySelector('.dock [data-act="confirm"]'); turn++) {
+          asked.add(`${g.step}${g.step === 'vote' ? '' : ` ${g.role[0]}`}`);
+          const twins = root.querySelectorAll('[data-act="mode"]');
+          if (twins.length) pick([...twins]).click();
+          for (let taps = 0; taps < 6 && root.querySelector('.dock [data-act="confirm"]').disabled; taps++) pick([...root.querySelectorAll('.table .can:not(.on)')]).click();
+          const ok = root.querySelector('.dock [data-act="confirm"]');
+          if (ok.disabled) { refused.push(`${role} / ${g.step} : rien à valider`); break; }
+          ok.click();
+          await 0; // laisse partir le geste
+          if (g.priv[0].prompt?.live) break; // choix commun : il reste ouvert jusqu'à la fin du temps
+        }
+        now = g.clock.end;
+        advance(g, now);
+        game.update(views());
+      }
+      await new Promise((ok) => { setTimeout(ok, 5); });
+      game.update(views());
+      ends.push({ role, title: root.querySelector('.tale h1').textContent, cast: root.querySelectorAll('.cast li').length, story: root.querySelectorAll('.story li').length });
+      game.destroy();
+    }
+    return { asked: [...asked], refused, ends };
+  });
+
+  assert.deepEqual(errors, []);
+  assert.deepEqual(report.refused, [], 'tout ce que l’écran propose est accepté par le moteur');
+  for (const end of report.ends) {
+    assert.match(end.title, /gagne|gagnant/, `${end.role} : ${end.title}`);
+    assert.equal(end.cast, 7, end.role);
+    assert.ok(end.story >= 1, end.role);
+  }
+  // Les rôles qui ont toujours un choix à faire ont bien été sollicités.
+  for (const step of ['copycat copycat', 'pestiferee pestiferee', 'cupidon cupidon', 'comploteuse comploteuse', 'pretre pretre', 'assassin assassin', 'loupshaman loupshaman', 'chose chose', 'voyante voyante', 'chasseurfantomes chasseurfantomes', 'trappeur trappeur', 'voleur voleur', 'sorciere sorciere', 'gremlin gremlin', 'divinateur divinateur', 'conservateur conservateur', 'vote']) {
+    assert.ok(report.asked.includes(step), `${step} absent de ${report.asked}`);
+  }
+  await page.close();
+});
