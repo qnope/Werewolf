@@ -89,10 +89,12 @@ test('inscription : pseudo raisonnable, et seulement tant que la partie est ouve
 });
 
 test('retiré de la table, on est prévenu et on ne voit plus rien', async () => {
-  const gone = new Promise((ok) => { bob.watch(code, { players() {}, online() {}, public() {}, private() {}, link() {}, gone: ok }); });
+  let stop;
+  const gone = new Promise((ok) => { stop = bob.watch(code, { players() {}, online() {}, public() {}, private() {}, link() {}, gone: ok }); });
   await denied(set(ana, at(`/players/${bob.uid}`), null));
   await host.kick(code, bob.uid);
   await gone;
+  stop(); // tant qu'il écoute, le SDK peut répondre de mémoire : on veut la réponse du serveur
   await denied(get(bob, at('/public')));
 });
 

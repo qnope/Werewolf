@@ -1,6 +1,6 @@
 /* Mode en ligne : entrée, salon, table de jeu. */
 
-.view-online [hidden] { display: none !important; }
+.view-online [hidden], .sheet [hidden] { display: none !important; } /* les feuilles s'ouvrent hors de .view-online */
 .view-online { gap: 14px; }
 .view-online button { touch-action: manipulation; }
 .table, .corner { user-select: none; -webkit-user-select: none; }
@@ -206,7 +206,6 @@ dialog.sheet:focus-visible { outline: none; }
 .book li { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: center; }
 .book-art { display: block; width: 34px; }
 .reveal { display: flex; flex-direction: column; align-items: center; gap: 14px; padding-top: 22px; }
-.reveal-hint { text-align: center; color: var(--muted); text-wrap: balance; }
 .reveal-card { width: min(270px, 70%); padding: 0; border: 0; background: none; filter: drop-shadow(0 16px 30px #000b); }
 .reveal-card .pc { perspective: 1100px; }
 .reveal-facts { display: flex; flex-direction: column; gap: 12px; width: 100%; animation: rise .4s .35s ease-out both; }
