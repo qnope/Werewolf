@@ -6,6 +6,7 @@ import { roleArt, markArt } from './art.js';
 import { cardFace } from './cards.js';
 import { DETAILS, winText } from './details.js';
 import * as Winner from './winner.js';
+import { FIREBASE_CONFIG } from './online/config.js';
 
 const app = document.getElementById('app');
 const voice = new Voice();
@@ -149,6 +150,8 @@ function renderSetup() {
         <p class="tagline">Le maître du jeu vocal pour vos parties de Loup-Garou pour une nuit.</p>
       </div>
     </header>
+
+    ${onlineDoors()}
 
     <section class="panel">
       <div class="row">
@@ -294,6 +297,7 @@ function renderSetup() {
     else if (act === 'test') { voice.say('Voyante, réveille-toi. Tu peux regarder soit la carte d’un autre joueur, soit deux cartes au centre de la table.', { role: 'voyante', kind: 'wake' }); return; }
     else if (act === 'start') { save(); show(renderNight); return; }
     else if (act === 'winner') { save(); show(renderWinner); return; }
+    else if (act === 'online-create' || act === 'online-join') { save(); show(renderOnline(act.slice(7))); return; }
     else return;
     save();
     if (role) refreshRole(id);
@@ -524,4 +528,32 @@ function renderWinner() {
   return () => { app.onclick = null; };
 }
 
-show(renderSetup);
+// =====================================================================
+// En ligne : chacun sur son téléphone. Tout le reste est dans js/online/, chargé à la demande.
+// =====================================================================
+function onlineDoors() {
+  const open = FIREBASE_CONFIG || globalThis.__WEREWOLF_ONLINE__;
+  const off = open ? '' : 'disabled';
+  return h`<section class="panel doors">
+    <div class="row"><div><h2>Jouer en ligne</h2><p class="muted">${open ? 'Chacun sur son téléphone, réunis autour de la même table.' : 'Bientôt : chacun sur son téléphone, réunis autour de la même table.'}</p></div></div>
+    <div class="doors-actions"><button class="btn primary" data-act="online-create" ${off}>Créer une partie</button><button class="btn ghost" data-act="online-join" ${off}>Rejoindre la partie</button></div>
+  </section>`;
+}
+
+/** intent : 'create', 'join', ou 'resume' quand l'adresse contient déjà le code d'une partie. */
+function renderOnline(intent, code) {
+  return () => {
+    let close = null;
+    let left = false;
+    app.innerHTML = '<p class="muted center">Un instant…</p>';
+    import('./online/main.js').then(({ openOnline }) => {
+      if (left) return;
+      const { voiceURI, character } = S;
+      close = openOnline({ root: app, intent, code, settings: { voiceURI, character }, keepAwake, exit: () => show(renderSetup) });
+    }).catch(() => { if (!left) app.innerHTML = '<p class="notice">Le mode en ligne n’a pas pu se charger. Vérifie ta connexion, puis recharge la page.</p>'; });
+    return () => { left = true; close?.(); };
+  };
+}
+
+const invited = /^#([a-z]{5})$/i.exec(location.hash);
+show(invited ? renderOnline('resume', invited[1]) : renderSetup);
