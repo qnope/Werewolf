@@ -21,7 +21,7 @@ export function advice(deck) {
 }
 
 export class Lobby {
-  /** ctx : { root, code, me, narrator, onSound, getHost, share, menu } */
+  /** ctx : { root, code, me, chat, narrator, onSound, getHost, share, menu } */
   constructor(ctx) {
     Object.assign(this, ctx);
     this.arrived = [];
@@ -30,7 +30,7 @@ export class Lobby {
       <header class="online-top"><button class="icon-btn" data-act="menu" aria-label="Quitter ou options">${ICON.close}</button><p class="phase">Le salon</p><span></span></header>
       <section class="invite"><p>Code de la partie</p><p class="code" aria-label="Code : ${[...this.code].join(' ')}">${this.code}</p>
         <button class="btn ghost" data-act="share">${ICON.share} Inviter des joueurs</button></section>
-      <section class="panel"><div class="row"><h2>Autour de la table</h2><output class="tally" data-at="count"></output></div><ul class="guests" data-at="guests"></ul></section>
+      <section class="panel"><div class="row"><h2>Autour de la table</h2><output class="tally" data-at="count"></output></div><ul class="guests" data-at="guests"></ul><button class="chat-bar" data-at="chat" hidden></button></section>
       <section class="panel" data-at="deck"></section>
       <section class="panel"><label class="switch"><input type="checkbox" data-voice ${this.narrator.on ? raw('checked') : ''}><span>Faire parler ce téléphone<small>La voix du conteur accompagne le texte. Pendant votre appel, mets des écouteurs : sinon, les autres l’entendront aussi par ton micro.</small></span></label></section>
       <section class="panel settings" data-at="settings" hidden>
@@ -41,6 +41,7 @@ export class Lobby {
       </section>
       <footer class="bar" data-at="bar"></footer>`);
     this.at = Object.fromEntries([...this.root.querySelectorAll('[data-at]')].map((el) => [el.dataset.at, el]));
+    this.chat.mount(this.at.chat);
     this.root.onclick = (e) => {
       const btn = e.target.closest('[data-act]');
       if (btn) this._tap(btn.dataset.act, btn);

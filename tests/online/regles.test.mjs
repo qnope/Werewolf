@@ -2,6 +2,7 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fb from '../../js/vendor/firebase.js';
+import { cleanSay } from '../../js/online/chatlog.js';
 import { Net, cleanCode, cleanName } from '../../js/online/net.js';
 
 const emulators = { auth: 'http://127.0.0.1:9099', database: ['127.0.0.1', 9000] };
@@ -62,6 +63,7 @@ test('les gestes : chacun écrit les siens, seul le créateur les lit', async ()
   assert.deepEqual(Object.keys(await get(host, at('/actions'))), [ana.uid]);
   await denied(set(ana, at(`/actions/${ana.uid}`), 'x'.repeat(301)));
   await denied(set(ana, at(`/actions/${ana.uid}`), { objet: 1 }));
+  for (const c of ['é', '🐺', '"']) await allowed(ana.act(code, { type: 'pick', key: '999.9999', mode: 'vote', targets: [9], n: 99999, say: [1798834475507, cleanSay(c.repeat(400))] }));
 });
 
 test('hors de la partie, on ne voit que son existence', async () => {

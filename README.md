@@ -26,6 +26,8 @@ La voix utilise la synthèse vocale du navigateur (Web Speech API). Sa qualité 
 
 Une personne touche « Créer une partie » et donne le code de cinq lettres ; les autres touchent « Rejoindre la partie » et l'entrent. On joue de 3 à 10. À chaque arrivée, le créateur est prévenu et choisit une carte de plus pour le paquet. Ensuite, les cartes sont distribuées au hasard, la table apparaît à l'écran, et l'histoire se raconte étape par étape, au même moment chez tout le monde : la nuit, la discussion, le vote, puis le récit de ce qui s'est vraiment passé.
 
+Un chat permet aussi de s'écrire, du salon au dénouement. Il se tait la nuit, quand tout le monde dort, et pour qui reçoit le Masque du Silence. Il ne demande aucun réglage de plus dans Firebase : les messages passent par l'appareil du créateur, comme les gestes.
+
 L'appli ne transmet pas le son : parlez-vous par l'appel de votre choix, avec des écouteurs si les téléphones racontent à voix haute.
 
 À savoir :
@@ -104,6 +106,7 @@ Pour ajouter un rôle : une entrée dans `ROLES`, une étape dans `SCRIPT` s'il 
 | `host.js` | Conduite de la partie, chez le créateur |
 | `main.js` | Entrée, retour à la table après un rechargement, passage d'un écran à l'autre |
 | `lobby.js`, `game.js`, `table.js` | Le salon, l'écran de jeu et la table |
+| `chat.js`, `chatlog.js` | Le chat : son écran, et ses règles chez le créateur (`say` publie un message) |
 | `narrator.js`, `deckview.js`, `villagers.js`, `dom.js` | Voix, cartes, portraits et outils d'affichage |
 | `config.js` | Adresse du projet Firebase |
 

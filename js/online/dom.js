@@ -43,6 +43,8 @@ export const ICON = {
   book: icon(stroke('M5 4.5h10.5a3 3 0 013 3V20H8a3 3 0 01-3-3zM5 17a3 3 0 013-3h10.5M9 8.5h5.5', 1.8)),
   cards: icon(stroke('M4 7.5l8-2.6 4 12.2-8 2.6zM14.5 5H20v13h-2.2', 1.8)),
   check: icon(stroke('M5 12.5l4.5 4.5L19 7.5', 2.6)),
+  chat: icon(stroke('M4 5h16v11h-8.5L7 20v-4H4zM8 9h8M8 12h5', 1.8)),
+  send: icon(stroke('M4 12h15M13 6l6 6-6 6', 2.4)),
   plus: icon(stroke('M12 5v14M5 12h14', 2.4)),
   bell: icon(stroke('M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15zM10 21h4', 1.9)),
 };
