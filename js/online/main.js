@@ -232,7 +232,8 @@ class Session {
       });
       this.chat.mount(this.screen.at.chat);
     }
-    this.screen.update({ ...room, online: { ...room.online, [this.net.uid]: room.link } });
+    const bots = room.pub.players.filter((p) => p.bot).map((p) => [p.id, true]); // un joueur simulé ne se déconnecte jamais
+    this.screen.update({ ...room, online: { ...room.online, ...Object.fromEntries(bots), [this.net.uid]: room.link } });
     this.chat.update({ pub: room.pub, art: room.priv?.art });
     if (this.screen.arrival) this.news.splice(0).forEach((player) => this.screen.arrival(player));
   }

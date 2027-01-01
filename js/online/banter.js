@@ -1,0 +1,104 @@
+// Ce que disent les joueurs simulés : des phrases toutes prêtes, courtes, qui tiennent dans un message du chat.
+// Rien n'y est accordé au genre de qui parle ni de qui l'on parle. Un mensonge et la vérité s'écrivent ici de la même façon.
+// Partout, N(siège) donne un nom, et pick(phrases) en choisit une.
+import { ROLE_BY_ID, MARKS } from '../data.js';
+import { list } from './dom.js';
+import { campOf, isMonster, stepOf } from './mind.js';
+
+const R = (id) => ROLE_BY_ID[id].name;
+const markOf = (id) => MARKS[id].name.replace(/^Marques?/, 'marque');
+/** « de Léa », « d’Antoine et de Léa ». */
+const of = (...names) => list(names.map((name) => (/^[aeiouàâäéèêëîïôöùûüœæ]/i.test(name) ? `d’${name}` : `de ${name}`)));
+
+/** La carte d'un monstre, avouée par qui n'en est plus un. */
+const reformed = ({ f, N }) => [`Mais l’artefact posé dessus fait de moi un Villageois.${f('mate').length ? ` Méfiez-vous ${of(...f('mate').map((x) => N(x.seat)))} !` : ''}`];
+
+/** Ce que chaque rôle raconte de sa nuit. f(k) : les faits de cette sorte, me : le siège de qui parle, tell(rôle) : ce que raconte un autre rôle. */
+const STORY = {
+  villageois: () => ['J’ai dormi toute la nuit.', 'Je n’ai rien vu, rien entendu.', 'Rien à signaler.', 'Une nuit bien calme pour moi.'],
+  chasseur: () => ['Si vous m’éliminez, j’emporte quelqu’un avec moi.', 'Visez quelqu’un d’autre, ou je ne tomberai pas sans compagnie.'],
+  copycat: ({ f, tell }) => f('center').slice(0, 1).map((x) => `J’ai copié ${R(x.role)}, au milieu. ${tell(x.role) || ''}`),
+  renfield: ({ f, N }) => (f('mate').length ? reformed({ f, N }) : ['Je n’ai trouvé aucun Vampire : je joue avec le Village.']),
+  pestiferee: ({ f, N }) => f('gave').map((x) => `${N(x.seat)} porte la Peste : voter contre ce joueur fait perdre.`),
+  cupidon: ({ f, N }) => (f('gave').length ? [`Mes flèches ont touché ${list(f('gave').map((x) => N(x.seat)))}.`] : []),
+  comploteuse: ({ f, N }) => (f('gave').length ? [`J’ai donné la marque du Traître à ${N(f('gave')[0].seat)}.`] : ['Je n’ai trahi personne.']),
+  pretre: ({ f, N, me }) => [...f('gave').filter((x) => x.seat !== me).map((x) => `J’ai purifié ma marque et celle ${of(N(x.seat))}.`), 'Je n’ai purifié que ma propre marque.'].slice(0, 1),
+  loupgarou: reformed, loupreveur: reformed, loupalpha: reformed, loupshaman: reformed, vampire: reformed, comte: reformed,
+  tanneur: reformed, assassin: reformed,
+  francmacon: ({ f, N }) => (f('mate').length ? [`L’autre Franc-maçon, c’est ${N(f('mate')[0].seat)}.`] : ['Aucun autre Franc-maçon n’a ouvert les yeux.']),
+  chose: ({ f, N }) => f('tap').map((x) => `J’ai tapoté l’épaule ${of(N(x.seat))}.`),
+  voyante: ({ f, N }) => (f('center').length ? [`Au milieu, j’ai vu ${list(f('center').map((x) => R(x.role)))}.`]
+    : f('seat').length ? f('seat').map((x) => `J’ai regardé la carte ${of(N(x.seat))} : ${R(x.role)}${isMonster(x.role) ? ' !' : '.'}`) : ['Je n’ai rien regardé.']),
+  chasseurfantomes: ({ f, N }) => (f('seat').length ? [`J’ai vu ${list(f('seat').map((x, i) => `${i ? 'celle' : 'la carte'} ${of(N(x.seat))} (${R(x.role)})`))}.`] : ['Je n’ai osé regarder aucune carte.']),
+  trappeur: ({ f, N }) => [[...f('seat').map((x) => `${N(x.seat)} a la carte ${R(x.role)}.`), ...f('mark').map((x) => `${N(x.seat)} porte la ${markOf(x.mark)}.`)].join(' ') || 'Je n’ai suivi aucune trace.'],
+  voleur: ({ f, N }) => (f('swap').length ? [`J’ai échangé ma carte avec celle ${of(N(f('swap')[0].b))}, et j’ai trouvé ${R(f('seat')[0].role)}.`] : ['J’ai gardé ma carte.']),
+  sorciere: ({ f, N, me }) => {
+    const [[card], [give]] = [f('center'), f('give')];
+    if (!give) return ['Je n’ai touché à rien.'];
+    return [`J’ai pris la carte ${R(card.role)} au milieu, et ${give.seat === me ? 'je l’ai gardée.' : `je l’ai donnée à ${N(give.seat)}.`}`];
+  },
+  diseuse: ({ f, N }) => [!f('mate').length ? 'Je n’ai vu aucun pouce levé.' : f('mate').length > 4 ? `J’ai vu se lever ${f('mate').length} pouces.` : `Pouces levés : ${list(f('mate').map((x) => N(x.seat)))}.`],
+  gremlin: ({ f, N }) => [...f('swap').map((x) => `J’ai échangé les cartes ${of(N(x.a), N(x.b))}.`), ...f('marks').map((x) => `J’ai échangé les marques ${of(N(x.a), N(x.b))}.`), 'Pour une fois, je n’ai rien échangé.'].slice(0, 1),
+  insomniaque: ({ f, me }) => f('seat').filter((x) => x.seat === me).flatMap((x) => (x.role === 'insomniaque' ? ['Rien n’a bougé devant moi de la nuit.', 'Au petit matin, je l’avais toujours.'] : [`Au petit matin, c’était devenu ${R(x.role)} !`])),
+  divinateur: ({ f, N }) => [...f('seat').map((x) => (isMonster(x.role) || x.role === 'tanneur'
+    ? `J’ai regardé la carte ${of(N(x.seat))} : ${R(x.role)} ! Je l’ai remise face cachée.` : `C’est moi qui ai retourné la carte ${of(N(x.seat))}.`)), 'Je n’ai retourné aucune carte.'].slice(0, 1),
+  conservateur: ({ f, N }) => [...f('art').map((x) => `L’artefact ${of(N(x.seat))}, c’est moi.`), 'Je n’ai posé aucun artefact.'].slice(0, 1),
+};
+/** Les marques dont leur porteur parle aux autres. */
+export const MINE = {
+  peur: 'Je porte la marque de Peur.',
+  peste: 'Je porte la Peste : voter contre moi fait perdre.',
+  amour: 'Je porte une marque d’Amour.',
+  assassin: 'Je porte la marque de l’Assassin.',
+};
+
+/** Annonce sa carte et sa nuit : tout ce que dit l'annonce, et rien de plus. */
+export function claimLine({ seat, role, facts }, N, pick) {
+  if (!role) return pick(['Je préfère garder ma carte pour moi.', 'Ma carte ? Vous verrez bien.', 'Chacun ses secrets : je ne dirai rien.']);
+  const mark = facts.find((x) => x.k === 'mark' && x.seat === seat && MINE[x.mark]);
+  const tap = facts.find((x) => x.tag === 'La Chose');
+  let scared = false;
+  const tell = (id) => {
+    const mine = facts.filter((x) => x.step === stepOf(id));
+    scared = mark?.mark === 'peur' && !mine.length && ROLE_BY_ID[id].phase === 'night' && campOf(id) === 'village';
+    return scared ? 'Marque de Peur : je n’ai rien pu faire.' : pick(STORY[id]({ N, me: seat, tell, f: (k) => mine.filter((x) => x.k === k) }));
+  };
+  return [
+    pick([`J’ai la carte ${R(role)}.`, `Ma carte : ${R(role)}.`, `Moi, c’est ${R(role)}.`]), tell(role)?.trim(),
+    mark && !scared && MINE[mark.mark], tap && `La Chose m’a tapoté l’épaule : c’est ${N(tap.seat)}.`,
+  ].filter(Boolean).join(' ');
+}
+
+/** Annonce contre qui l'on va voter. why : ce qui désigne ce joueur (voir reason) ; by, other : les autres joueurs en cause. */
+export function callLine({ seat, why, by, other, role }, N, pick) {
+  const X = N(seat);
+  const [Y, Z] = [by, other].map((s) => (s == null ? '' : N(s)));
+  const card = role && R(role);
+  return pick({
+    saw: [`Je sais ce que j’ai vu : je vote contre ${X}.`, `J’ai vu cette carte de mes yeux. Je vote contre ${X}.`, `Croyez-moi : il faut voter contre ${X}.`],
+    trust: [`Je crois ${Y} : je vote contre ${X}.`, `${Y} m’a l’air de dire vrai. Ce sera ${X}.`, `Ce que raconte ${Y} se tient. Je vote contre ${X}.`],
+    hush: [`${X} ne veut pas dire sa carte. Ça me suffit.`, `On ne se tait pas sans raison : je vote contre ${X}.`, `Le silence ${of(X)} en dit long.`],
+    mine: [`${card}, c’est ma carte, et il n’y en a pas d’autre ! Je vote contre ${X}.`, `${X} me vole ma carte ${card}. C’est un mensonge !`],
+    clash: [`${X} et ${Y} annoncent la même carte, ${card}. Pour moi, c’est ${X} qui ment.`, `${card}, encore ? Je crois plutôt ${Y}. Je vote contre ${X}.`, `Une carte ${card} de trop ! Entre ${X} et ${Y}, je choisis ${X}.`],
+    moved: [`Si ${Y} dit vrai, ${X} a maintenant la carte ${of(Z)}. Ça m’inquiète.`, `La carte ${of(Z)} est passée chez ${X}, et on ne sait pas ce que c’est. Je me méfie.`],
+    mixed: [`Depuis mon échange, ${X} a la carte ${of(Z)}. Ça m’inquiète.`, `J’ai donné à ${X} la carte ${of(Z)}. Et si c’était une mauvaise carte ?`],
+    join: [`Je suis l’avis ${of(Y)} : ${X}.`, `${X}, oui. Je vote comme ${Y}.`, `Moi aussi, je vote contre ${X}.`, `Pareil pour moi : ${X}.`],
+    calm: ['Et s’il n’y avait aucun monstre parmi nous ? Votons chacun pour notre voisin de gauche, et personne ne mourra.', 'Je ne vois aucun monstre ici. Chacun vote pour son voisin de gauche, et on rentre tous dormir !'],
+    agree: ['D’accord pour voter chacun pour notre voisin de gauche.', 'Aucun monstre ? Je le crois aussi. Je vote à gauche.', 'Va pour le voisin de gauche.'],
+  }[why] || [`Je n’ai pas de preuve, mais je me méfie ${of(X)}.`, `Une intuition : ${X}.`, `Quelque chose me gêne chez ${X}. Je vote dans ce sens.`, `Je trouve ${X} un peu trop calme.`]);
+}
+
+/** Se défend d'une accusation. by : qui accuse ; moved : on lui reproche d'avoir reçu la carte d'un autre. */
+export function denyLine({ role, by, moved }, N, pick) {
+  const card = R(role);
+  return pick(moved ? [`Si ma carte a changé, je n’y suis pour rien. J’avais reçu ${card}.`, `Peut-être, mais la carte que j’ai reçue, c’est ${card}. Je joue avec vous !`]
+    : [`C’est faux ! J’ai reçu la carte ${card}.`, `${N(by)} se trompe, ou ment. Ma carte, c’est ${card}.`, `Pourquoi moi ? Je l’ai dit : ${card}.`]);
+}
+
+/** Avoue une carte de monstre, une fois qu'on ne l'a plus. to : qui l'a maintenant ; by : qui a fait l'échange ; mates : ses anciens complices. */
+export function confessLine({ role, by, to, mates }, N, pick) {
+  const card = R(role);
+  const more = mates.length ? ` Méfiez-vous aussi ${of(...mates.map(N))}.` : '';
+  return pick(by === to ? [`Bon, j’avoue : j’avais la carte ${card}. Mais ${N(to)} me l’a prise cette nuit !${more}`, `D’accord, ma carte était ${card}. Sauf que maintenant, c’est ${N(to)} qui l’a !${more}`]
+    : [`Bon, j’avoue : j’avais la carte ${card}. Mais depuis l’échange ${of(N(by))}, c’est ${N(to)} qui l’a !${more}`]);
+}

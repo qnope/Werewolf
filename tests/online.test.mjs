@@ -5,20 +5,10 @@ import { ROLES, WOLF_IDS, VAMPIRE_IDS } from '../js/data.js';
 import { newGame, advance, act, publicView, privateView, blocker, cardsMissing, extendTalk, callVote, readyKey, lineMs } from '../js/online/engine.js';
 import { ACTIONS, ARTIFACTS } from '../js/online/actions.js';
 import { TALE } from '../js/online/tale.js';
+import { seeded } from './outils.mjs';
 
 const NAMES = ['Ana', 'Bob', 'Cléo', 'Dan', 'Eve', 'Fred', 'Gus', 'Hana', 'Ivo', 'Jade'];
 const first = () => 0; // « hasard » qui prend toujours le premier choix
-
-/** Générateur reproductible, pour rejouer une partie qui échoue. */
-function seeded(seed) {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 const countOf = (roles) => roles.reduce((d, r) => ({ ...d, [r]: (d[r] || 0) + 1 }), {});
 

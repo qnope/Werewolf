@@ -1,7 +1,7 @@
 // La table, vue de sa propre chaise : soi en bas, les autres dans le sens des aiguilles d'une montre.
 import { flipCard, flipFace, token } from './deckview.js';
 import { villager } from './villagers.js';
-import { html, raw, put } from './dom.js';
+import { html, raw, put, ICON } from './dom.js';
 
 // Plateau de bois, étiré en ovale selon l'écran.
 const PLANKS = ['#7a4a26', '#85532c', '#744523', '#8a5830', '#7d4d28', '#83512b', '#704221', '#875530'];
@@ -73,7 +73,7 @@ export class Table {
     this.el.innerHTML = String(html`${raw(BOARD)}${raw(EMBLEM)}<div class="glow"></div>${raw(CANDLE)}
       ${Array.from({ length: center }, (_, i) => spot('center', i, i === 3 ? 'Carte du Loup alpha' : `Carte ${i + 1} du milieu`))}
       ${players.map((p, i) => html`${spot('seat', i, `Carte de ${p.name}`)}
-        <button class="chair ${i === me ? 'me' : ''}" data-zone="seat" data-i="${i}" aria-label="${p.name}" disabled><span class="bust"></span><span class="badge" hidden></span><span class="name">${i === me ? 'Toi' : p.name}</span><span class="chair-tag" hidden></span></button>`)}
+        <button class="chair ${i === me ? 'me' : ''}" data-zone="seat" data-i="${i}" aria-label="${p.name}${p.bot ? ', joueur simulé' : ''}" disabled><span class="bust"></span>${p.bot ? html`<span class="sim">${ICON.bot}</span>` : ''}<span class="badge" hidden></span><span class="name">${i === me ? 'Toi' : p.name}</span><span class="chair-tag" hidden></span></button>`)}
       <svg class="arrows" aria-hidden="true"></svg><div class="veil"></div>`);
     this.chairs = [...this.el.querySelectorAll('.chair')];
     this.spots = [...this.el.querySelectorAll('.spot.seat')];

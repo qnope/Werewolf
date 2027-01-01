@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newChat, cleanSay, gag, say, SAY_MAX } from '../js/online/chatlog.js';
-import { Host } from '../js/online/host.js';
 import { Chat } from '../js/online/chat.js';
+import { fakeNet, lead, until, SEATS } from './outils.mjs';
 
 const ANA = { id: 'ana', name: 'Ana' };
 const BOB = { id: 'bob', name: 'Bob' };
@@ -44,40 +44,6 @@ test('un message reçu deux fois n’est publié qu’une fois, et le chat reste
 });
 
 // ---------- chez le créateur ----------
-/** Une base factice : ce que le créateur publie, et les cases où écrivent les joueurs. */
-function fakeNet(secret = null) {
-  const net = {
-    uid: 'ana', db: {}, slots: {}, clock: 1000,
-    now: () => net.clock,
-    loadSecret: async () => secret && JSON.parse(secret),
-    claim: async () => () => {},
-    setOpen: async () => {},
-    kick: async () => {},
-    watchActions(_, cb) { net.hear = () => cb({ ...net.slots }); net.hear(); return () => {}; },
-    async write(_, patch) {
-      for (const [path, value] of Object.entries(patch)) {
-        if (path.startsWith('actions/')) delete net.slots[path.slice(8)];
-        else net.db[path] = value;
-      }
-    },
-    act(id, msg) { net.slots[id] = JSON.stringify(msg); net.hear(); },
-    get pub() { return JSON.parse(net.db.public); },
-    get said() { return net.pub.chat.map((m) => `${m.who} : ${m.text}`); },
-  };
-  return net;
-}
-const SEATS = { ana: { name: 'Ana', at: 1 }, bob: { name: 'Bob', at: 2 }, cleo: { name: 'Cléo', at: 3 } };
-async function lead(net, seats = SEATS) {
-  const host = new Host({ net, code: 'BCDFG', on: { arrival() {}, change() {}, lost() {} } });
-  await host.start();
-  if (seats) host.seat(seats);
-  return host;
-}
-/** Avance l'histoire jusqu'à une phase, sans attendre. */
-function until(host, phase) {
-  while (host.g.phase !== phase) { host.net.clock = host.g.clock.end; host._tick(); }
-}
-
 test('le chat suit la table du salon au dénouement, puis à la manche suivante', async (t) => {
   const net = fakeNet();
   const host = await lead(net);

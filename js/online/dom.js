@@ -46,6 +46,7 @@ export const ICON = {
   chat: icon(stroke('M4 5h16v11h-8.5L7 20v-4H4zM8 9h8M8 12h5', 1.8)),
   send: icon(stroke('M4 12h15M13 6l6 6-6 6', 2.4)),
   plus: icon(stroke('M12 5v14M5 12h14', 2.4)),
+  bot: icon(stroke('M7 9h10a2 2 0 012 2v6a2 2 0 01-2 2H7a2 2 0 01-2-2v-6a2 2 0 012-2zM12 9V5.5M9.5 13v1.5M14.5 13v1.5') + '<circle cx="12" cy="4" r="1.700" fill="currentColor"/>'),
   bell: icon(stroke('M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15zM10 21h4', 1.9)),
 };
 

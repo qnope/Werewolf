@@ -238,6 +238,79 @@ describe('partie en ligne', { concurrency: 3 }, () => {
     await leave(players);
   });
 
+  it('se joue seul, avec des joueurs simulés qui bavardent et votent', { timeout: 60000 }, async () => {
+    const alone = await create('Antoine');
+    const { page } = alone;
+    for (let i = 0; i < 3; i++) await page.click('[data-act="bot"]');
+    await page.waitForFunction(() => document.querySelectorAll('.guests .bot-tag').length === 3);
+    const names = await page.$$eval('.guest-name', (els) => els.map((el) => el.firstChild.textContent.trim()));
+    await page.click('[data-act="pick"]');
+    for (const id of ['loupgarou', 'loupgarou', 'voyante', 'voleur', 'insomniaque', 'villageois', 'villageois']) await add(page, id);
+    await page.waitForSelector('.picker', { state: 'detached' });
+    await page.click('[data-act="launch"]');
+    await peek(alone);
+    await robot(alone);
+
+    // Le jour, chacun annonce sa carte dans le chat, sans attendre qu'on lui parle.
+    await phase(page, 'day');
+    await page.waitForSelector('.chat-new');
+    await page.click('.chat-bar');
+    await page.waitForFunction((n) => new Set([...document.querySelectorAll('.chat-log li b')].map((el) => el.textContent)).size === n, 3);
+    const talkers = await page.$$eval('.chat-log li b', (els) => [...new Set(els.map((el) => el.textContent))]);
+    assert.deepEqual(talkers.sort(), names.slice(1).sort());
+    await write(alone, 'Et moi, je suis Voyante');
+    await page.waitForSelector('.chat-log .mine:not(.waiting)');
+    await page.click('.chat-sheet [data-act="close"]');
+
+    // Ils votent d'eux-mêmes : la partie se termine, et ils restent à table pour la manche suivante.
+    await page.click('[data-act="vote"]');
+    const end = await verdict(alone);
+    assert.match(end.title, /gagne|gagnant/);
+    assert.deepEqual(end.cast.map((p) => p.name).sort(), [...names].sort());
+    await page.click('[data-act="again"]');
+    await page.waitForSelector('.view-lobby');
+    assert.equal((await page.$$('.guests .bot-tag')).length, 3);
+    noErrors([alone]);
+    await leave([alone]);
+  });
+
+  it('mêle vrais joueurs et joueurs simulés', { timeout: 60000 }, async () => {
+    const host = await create('Antoine');
+    const simulated = (page, n) => page.waitForFunction((k) => document.querySelectorAll('.guests .bot-tag').length === k, n);
+    for (let i = 0; i < 9; i++) await host.page.click('[data-act="bot"]');
+    await simulated(host.page, 9);
+    assert.equal(await host.page.$('[data-act="bot"]'), null, 'dix à table : c’est complet');
+
+    // Un vrai joueur trouve toujours une place, et sait à qui il a affaire.
+    const lea = await join(host.code, 'Léa');
+    await Promise.all([simulated(host.page, 8), simulated(lea.page, 8)]);
+    assert.match(await lea.page.textContent('.guests'), /joueur simulé/);
+    assert.equal(await lea.page.$('[data-act="bot"]'), null, 'seul le créateur en ajoute');
+
+    // Le créateur les retire d'un toucher.
+    await host.page.click('.picker [data-act="close"]');
+    for (let n = 7; n >= 1; n--) {
+      await host.page.click('.guests li:has(.bot-tag) [data-act="kick"]');
+      await simulated(host.page, n);
+    }
+    await host.page.click('[data-act="pick"]');
+    for (const id of ['loupgarou', 'vampire', 'voyante', 'gremlin', 'chasseur', 'villageois']) await add(host.page, id);
+    await host.page.waitForSelector('.picker', { state: 'detached' });
+    await host.page.click('[data-act="launch"]');
+    const players = [host, lea];
+    await Promise.all(players.map(peek));
+    await Promise.all(players.map(robot));
+    await Promise.all(players.map((p) => phase(p.page, 'day')));
+    assert.equal((await lea.page.$$('.chair .sim')).length, 1);
+    await lea.page.waitForSelector('.chat-new'); // ce que dit le joueur simulé arrive sur tous les téléphones
+    await host.page.click('[data-act="vote"]');
+    const ends = await Promise.all(players.map(verdict));
+    assert.deepEqual(ends[1], ends[0]);
+    assert.equal(ends[0].cast.length, 3);
+    noErrors(players);
+    await leave(players);
+  });
+
   it('survit aux rechargements et au départ du créateur', { timeout: 90000 }, async () => {
     const players = await table(['Antoine', 'Léa', 'Karim'], ['loupgarou', 'voyante', 'voleur', 'sorciere', 'villageois', 'insomniaque'], { pace: 0.1 });
     const [host, lea, karim] = players;

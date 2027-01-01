@@ -30,7 +30,7 @@ export class Lobby {
       <header class="online-top"><button class="icon-btn" data-act="menu" aria-label="Quitter ou options">${ICON.close}</button><p class="phase">Le salon</p><span></span></header>
       <section class="invite"><p>Code de la partie</p><p class="code" aria-label="Code : ${[...this.code].join(' ')}">${this.code}</p>
         <button class="btn ghost" data-act="share">${ICON.share} Inviter des joueurs</button></section>
-      <section class="panel"><div class="row"><h2>Autour de la table</h2><output class="tally" data-at="count"></output></div><ul class="guests" data-at="guests"></ul><button class="chat-bar" data-at="chat" hidden></button></section>
+      <section class="panel"><div class="row"><h2>Autour de la table</h2><output class="tally" data-at="count"></output></div><ul class="guests" data-at="guests"></ul><div class="bots" data-at="bots"></div><button class="chat-bar" data-at="chat" hidden></button></section>
       <section class="panel" data-at="deck"></section>
       <section class="panel"><label class="switch"><input type="checkbox" data-voice ${this.narrator.on ? raw('checked') : ''}><span>Faire parler ce téléphone<small>La voix du conteur accompagne le texte. Pendant votre appel, mets des écouteurs : sinon, les autres l’entendront aussi par ton micro.</small></span></label></section>
       <section class="panel settings" data-at="settings" hidden>
@@ -67,6 +67,7 @@ export class Lobby {
     else if (!host) return;
     else if (act === 'pick') this._openPicker();
     else if (act === 'less') host.card(id, -1);
+    else if (act === 'bot') host.addBot();
     else if (act === 'kick') this._kick(id);
     else if (act === 'launch') { btn.disabled = true; host.launch().catch((e) => { btn.disabled = false; toast(html`${e.message}`); }); }
   }
@@ -74,6 +75,7 @@ export class Lobby {
   _kick(id) {
     const player = this.pub.players.find((p) => p.id === id);
     if (!player) return;
+    if (player.bot) { this.getHost().kick(id); return; }
     const sheet = openSheet(html`<h2>Retirer ${player.name} de la table ?</h2><p class="muted">Cette personne pourra revenir avec le code.</p>
       <div class="sheet-actions"><button class="btn ghost" data-act="close">Annuler</button><button class="btn no" data-act="yes">Retirer</button></div>`, {
       onTap: () => { this.getHost()?.kick(id).catch((e) => toast(html`${e.message}`)); sheet.close(); },
@@ -85,7 +87,7 @@ export class Lobby {
     this.arrived.push(player.name);
     const host = this.getHost();
     if (host.missing > 0) this._openPicker();
-    else toast(html`${ICON.bell}<span><b>${player.name}</b> a rejoint la table.</span>`);
+    else toast(html`${ICON.bell}<span><b>${player.name}</b> a rejoint la table${player.instead ? `, à la place de ${player.instead}` : ''}.</span>`);
   }
 
   _openPicker() {
@@ -155,9 +157,11 @@ export class Lobby {
     const left = cardsMissing(players.length, deck);
     put(this.at.count, html`${players.length}`);
     put(this.at.guests, html`${players.map((p, i) => html`<li class="${online[p.id] ? '' : 'away'}"><span class="bust">${raw(villager(i, online[p.id] ? 'open' : 'closed'))}</span>
-      <span class="guest-name">${p.name}${p.id === this.me ? html` <small>toi</small>` : ''}${p.id === pub.host ? html` <small>crée la partie</small>` : ''}${online[p.id] ? '' : html` <small>hors ligne</small>`}</span>
+      <span class="guest-name">${p.name}${p.id === this.me ? html` <small>toi</small>` : ''}${p.id === pub.host ? html` <small>crée la partie</small>` : ''}${p.bot ? html` <small class="bot-tag">${ICON.bot} joueur simulé</small>` : ''}${online[p.id] ? '' : html` <small>hors ligne</small>`}</span>
       ${host && p.id !== this.me ? html`<button class="icon-btn small" data-act="kick" data-id="${p.id}" aria-label="Retirer ${p.name}">${ICON.close}</button>` : ''}</li>`)}
       ${players.length < 3 ? html`<li class="empty">${plural(3 - players.length, 'joueur')} de plus pour commencer</li>` : ''}`);
+    put(this.at.bots, html`${host && players.length < MAX_PLAYERS ? html`<button class="btn line ghost" data-act="bot">${ICON.plus} Ajouter un joueur simulé</button>` : ''}
+      ${host || players.some((p) => p.bot) ? html`<p class="muted">Les joueurs simulés jouent leur rôle, bluffent dans le chat et votent. Mais ils ne comprennent ni vos paroles, ni vos messages.</p>` : ''}`);
 
     const gap = left > 0 ? `Encore ${plural(left, 'carte')} à choisir` : left < 0 ? `${plural(-left, 'carte')} en trop` : 'Paquet complet';
     put(this.at.deck, html`<div class="row"><h2>Le paquet</h2><span class="state ${left ? '' : 'ok'}">${gap}</span></div>

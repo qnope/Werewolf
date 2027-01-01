@@ -2,6 +2,7 @@
 // L'état complet est gardé dans la partie « secret » de la base, lisible par lui seul, pour survivre à une coupure.
 import { newGame, advance, act, publicView, privateView, extendTalk, callVote, cardsMissing, blocker, DEFAULT_SETTINGS, LIMITS } from './engine.js';
 import { newChat, say } from './chatlog.js';
+import { newBot, playBots, nextBot } from './bots.js';
 import { MAX_PLAYERS } from '../sequence.js';
 import { ROLES, ROLE_BY_ID } from '../data.js';
 
@@ -11,8 +12,9 @@ export class Host {
   /** on : { arrival(joueur), change(), lost() }. pace accélère la partie pendant les tests. */
   constructor({ net, code, on, pace = 1, settings }) {
     Object.assign(this, { net, code, on, pace });
-    this.room = { round: 1, deck: {}, settings: { ...DEFAULT_SETTINGS, ...settings }, known: [], chat: newChat() };
+    this.room = { round: 1, deck: {}, settings: { ...DEFAULT_SETTINGS, ...settings }, known: [], bots: [], chat: newChat() };
     this.g = null;
+    this.guests = {};
     this.players = [];
     this.sent = {};
     this.slots = {};
@@ -23,7 +25,7 @@ export class Host {
 
   async start() {
     const saved = await this.net.loadSecret(this.code);
-    if (saved) { this.room = { chat: newChat(), ...saved.room }; this.g = saved.g; }
+    if (saved) { this.room = { bots: [], chat: newChat(), ...saved.room }; this.g = saved.g; }
     const tab = Math.random().toString(36).slice(2);
     this.stops.push(await this.net.claim(this.code, tab, () => { this.stop(); this.on.lost(); }));
     this.ready = true;
@@ -42,7 +44,9 @@ export class Host {
   // ---------- salon ----------
   /** Reçoit la liste des inscrits à chaque changement. */
   seat(map) {
-    const list = Object.entries(map).sort(([a, x], [b, y]) => x.at - y.at || (a < b ? -1 : 1)).map(([id, { name }]) => ({ id, name: String(name) }));
+    this.guests = map;
+    const { bots, known } = this.room;
+    const list = Object.entries(map).sort(([a, x], [b, y]) => x.at - y.at || (a < b ? -1 : 1)).map(([id, { name, at }]) => ({ id, name: String(name), at }));
     for (const extra of list.splice(MAX_PLAYERS)) this.net.kick(this.code, extra.id).catch(() => {});
     // Deux joueurs ne portent jamais le même nom à table.
     const taken = new Set();
@@ -51,13 +55,23 @@ export class Host {
       for (let i = 2; taken.has(p.name.toLowerCase()); i++) p.name = `${base} ${i}`;
       taken.add(p.name.toLowerCase());
     }
-    this.players = list;
-    const fresh = list.filter((p) => p.id !== this.net.uid && !this.room.known.includes(p.id));
+    // Un joueur simulé laisse toujours sa place, et son prénom, à un vrai joueur.
+    const gone = bots.splice(MAX_PLAYERS - list.length);
+    for (const bot of bots) if (taken.has(bot.name.toLowerCase())) bot.name = newBot([...list, ...bots]).name;
+    this.players = [...list, ...bots].sort((a, b) => a.at - b.at).map(({ id, name, bot }) => ({ id, name, ...(bot && { bot }) }));
+    const fresh = list.filter((p) => p.id !== this.net.uid && !known.includes(p.id));
     this.room.known = list.map((p) => p.id);
     if (!this.ready) return;
     this._publish();
     this._actions(this.slots); // ce qu'un nouvel inscrit a pu écrire avant d'être dans la liste
-    if (!this.g) fresh.forEach((p) => this.on.arrival(p));
+    if (!this.g) fresh.forEach(({ id, name }, i) => this.on.arrival({ id, name, instead: gone[i]?.name }));
+  }
+
+  /** Fait asseoir un joueur simulé. */
+  addBot() {
+    if (this.g || this.players.length >= MAX_PLAYERS) return;
+    this.room.bots.push({ ...newBot(this.players), at: this.net.now() });
+    this.seat(this.guests);
   }
 
   get missing() { return cardsMissing(this.players.length, this.room.deck); }
@@ -78,7 +92,13 @@ export class Host {
     this._publish();
   }
 
-  kick(id) { return this.net.kick(this.code, id); }
+  async kick(id) {
+    const { bots } = this.room;
+    const i = bots.findIndex((p) => p.id === id);
+    if (i < 0) { await this.net.kick(this.code, id); return; }
+    bots.splice(i, 1);
+    this.seat(this.guests);
+  }
 
   // ---------- partie ----------
   async launch() {
@@ -87,8 +107,7 @@ export class Host {
     if (this.g || this.blocker) { await this.net.setOpen(this.code, true); return; }
     const { round, deck, settings } = this.room;
     this.g = newGame({ round, players: this.players, deck, settings, pace: this.pace }, this.net.now());
-    this._publish();
-    this._arm();
+    this._next();
   }
 
   extend() { this._do(() => extendTalk(this.g, this.net.now())); }
@@ -98,7 +117,7 @@ export class Host {
   async lobby() {
     if (!this.g) return;
     clearTimeout(this.timer);
-    const wipe = Object.fromEntries(this.g.players.flatMap(({ id }) => [[`private/${id}`, null], [`actions/${id}`, null]]));
+    const wipe = Object.fromEntries(this.g.players.filter((p) => !p.bot).flatMap(({ id }) => [[`private/${id}`, null], [`actions/${id}`, null]]));
     this.g = null;
     this.room.round++;
     this.sent = {};
@@ -117,6 +136,12 @@ export class Host {
   _do(change) {
     if (!this.g) return;
     change();
+    this._next();
+  }
+
+  /** La partie vient de changer : les joueurs simulés réagissent, chacun reçoit sa nouvelle vue, et on attend la suite. */
+  _next() {
+    playBots(this.room, this.g, this.net.now());
     this._publish();
     this._arm();
   }
@@ -136,26 +161,25 @@ export class Host {
       if (Array.isArray(msg?.say) && say(room, g, player, msg.say[1], msg.say[0] ?? null)) said = true;
       if (g?.players.includes(player) && act(g, g.players.indexOf(player), msg, this.net.now())) moved = true;
     }
-    if (said || moved) this._publish();
-    if (moved) this._arm();
+    if (moved) this._next(); else if (said) this._publish();
   }
 
   _arm(atLeast = 0) {
     clearTimeout(this.timer);
     if (!this.ready || !this.g || this.g.phase === 'end') return;
-    this.timer = setTimeout(() => this._tick(), Math.max(atLeast, this.g.clock.end - this.net.now()));
+    this.timer = setTimeout(() => this._tick(), Math.max(atLeast, Math.min(this.g.clock.end, nextBot(this.g)) - this.net.now()));
   }
 
   _tick() {
     if (!this.up) return; // link() relancera l'horloge
     const late = this.net.now() - this.g.clock.end;
-    if (late < 0) { this._arm(); return; }
+    if (late < 0) { this._next(); return; } // à un joueur simulé de parler ou de voter
     // Téléphone qui sort de veille : on laisse une chance aux gestes en attente avant de clore l'étape.
     if (late > 4000 && !this.woke) { this.woke = true; this._arm(2500); return; }
     this.woke = false;
+    playBots(this.room, this.g, this.net.now()); // qu'aucun joueur simulé ne manque le vote
     advance(this.g, this.net.now());
-    this._publish();
-    this._arm();
+    this._next();
   }
 
   _publish(extra = {}) {
@@ -163,7 +187,7 @@ export class Host {
     const { room, g } = this;
     const table = g ? publicView(g) : { v: 1, phase: 'lobby', round: room.round, players: this.players, deck: room.deck, settings: room.settings };
     const views = { secret: { room, g }, public: { host: this.net.uid, chat: room.chat.list, ...table } };
-    g?.players.forEach(({ id }, s) => { views[`private/${id}`] = privateView(g, s); });
+    g?.players.forEach(({ id, bot }, s) => { if (!bot) views[`private/${id}`] = privateView(g, s); });
     const patch = { ...extra };
     for (const [path, view] of Object.entries(views)) {
       const text = JSON.stringify(view);
