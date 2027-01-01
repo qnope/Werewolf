@@ -17,7 +17,7 @@ function centerNames(targets) {
   return row ? `${row} et celle du Loup alpha` : 'la carte du Loup alpha';
 }
 // Dénouement : les votes, puis les morts, puis les cartes, puis le verdict (ms après la fin du vote).
-const REVEAL = { deaths: 2600, cards: 4600, verdict: 6400 };
+const REVEAL = { deaths: 2600, cards: 4600, verdict: 6400, shot: 2200 }; // shot : en plus, quand un Chasseur tire
 
 export class Game {
   /** ctx : { root, net, code, narrator, getHost, menu, pace } */
@@ -97,7 +97,7 @@ export class Game {
     // Relevés une seule fois par battement : tout l'écran montre ainsi le même instant.
     this.called = now >= from;
     const t = (Date.now() - this.endAt) / this.pace;
-    this.stage = pub.phase !== 'end' ? 0 : t >= REVEAL.verdict ? 3 : t >= REVEAL.cards ? 2 : t >= REVEAL.deaths ? 1 : 0;
+    this.stage = pub.phase !== 'end' ? 0 : t >= REVEAL.verdict + (this._shots().length ? REVEAL.shot : 0) ? 3 : t >= REVEAL.cards ? 2 : t >= REVEAL.deaths ? 1 : 0;
 
     const line = lines.findLast((l) => l.at <= now);
     if (line && line.at !== this.spoken) {
@@ -177,7 +177,7 @@ export class Game {
           on: stage >= 3 && p.won,
         })),
         center: r.center.map((id) => ({ face: stage >= 2 ? id : null })),
-        arrows: stage < 2 ? r.votes.flatMap((t, s) => (t == null ? [] : [[s, t]])) : null,
+        arrows: stage < 2 ? r.votes.flatMap((t, s) => (t == null ? [] : [[s, t]])) : this._shots().map((x) => [x.by, x.seat, 'shot']),
       };
     }
     const everyone = phase !== 'night' || (pub.steps[pub.i].id === 'marques' && this.called);
@@ -291,6 +291,9 @@ export class Game {
   }
 
   // ---------- dénouement ----------
+  /** Tirs des Chasseurs éliminés : ils restent fléchés sur la table jusqu'à la manche suivante. */
+  _shots() { return (this.pub.result.shots || []).filter((x) => x.seat != null); }
+
   /** Bandeau du haut pendant la révélation : les votes, les morts, les cartes, puis le vainqueur, annoncé une seule fois. */
   _verdict() {
     const { result, players } = this.pub;
@@ -301,7 +304,7 @@ export class Game {
     put(this.at.line, html`<em>${[
       'Les doigts se lèvent, les regards se croisent.',
       dead.length ? `${names(dead)} ${dead.length > 1 ? 'quittent' : 'quitte'} la table.` : 'Personne n’est éliminé.',
-      'Chacun retourne sa carte.',
+      this._shots().map((x) => `${names([x.by])} (Chasseur) tire sur ${names([x.seat])} !`).join(' ') || 'Chacun retourne sa carte.',
       won.length ? `${names(won)} ${won.length > 1 ? 'gagnent' : 'gagne'} la partie.` : 'Aucun gagnant autour de la table.',
     ][this.stage]}</em>`);
     if (this.stage < 3) return ['Dénouement', ['Le vote est révélé', 'Le sort est jeté', 'Les masques tombent'][this.stage], 'narrator'];
@@ -309,24 +312,47 @@ export class Game {
     return ['Dénouement', label, WINNERS[result.winners[0]].art];
   }
 
+  /** Qui meurt et pourquoi, phrase par phrase. */
+  _fate() {
+    const { result: r, players } = this.pub;
+    const nameOf = (s) => players[s].name;
+    if (!r.deaths.length) return ['Personne n’est éliminé.'];
+    const max = Math.max(...r.counts);
+    const voted = r.deaths.filter((d) => d.why === 'vote').map((d) => d.seat);
+    const second = voted.find((s) => r.counts[s] < max); // bataille épique seulement
+    const spared = r.spared || [];
+    const lines = voted.filter((s) => r.counts[s] === max).map((s) => `Le vote élimine ${nameOf(s)} (${max} voix).`);
+    if (second != null) lines.push(`Les trois camps sont à table, la deuxième place meurt donc aussi : ${nameOf(second)} (${r.counts[second]} voix).`);
+    if (spared.length) lines.push(`${list(spared.map(nameOf))} sont à égalité à la deuxième place (${r.counts[spared[0]]} voix chacun) : le vote les épargne.`);
+    for (const d of r.deaths) {
+      if (d.why === 'chasseur') lines.push(`Dans un dernier geste, ${nameOf(d.by)} (Chasseur) emporte ${nameOf(d.seat)}.`);
+      if (d.why === 'amour') lines.push(`${nameOf(d.seat)} ne survit pas à ${nameOf(d.by)} : les marques d’Amour les liaient.`);
+      for (const { by, seat } of r.shots || []) {
+        if (by !== d.seat) continue;
+        const hit = r.deaths.find((x) => x.seat === seat);
+        if (!hit) lines.push(`${nameOf(by)} (Chasseur) n’avait désigné personne : son tir se perd.`);
+        else if (hit.by !== by || hit.why !== 'chasseur') lines.push(`Dans un dernier geste, ${nameOf(by)} (Chasseur) tire sur ${nameOf(seat)}, ${hit.why === 'vote' ? 'que le vote éliminait déjà' : 'qui mourait déjà'}.`);
+      }
+    }
+    return lines;
+  }
+
   _results() {
     const { pub } = this;
     const r = pub.result;
     const nameOf = (s) => pub.players[s].name;
-    const fate = r.deaths.length ? r.deaths.map((d) => (d.why === 'vote' ? `Le vote élimine ${nameOf(d.seat)} (${r.counts[d.seat]} voix).`
-      : d.why === 'chasseur' ? `Dans un dernier geste, ${nameOf(d.by)} (Chasseur) emporte ${nameOf(d.seat)}.`
-        : `${nameOf(d.seat)} ne survit pas à ${nameOf(d.by)} : les marques d’Amour les liaient.`)) : ['Personne n’est éliminé.'];
     const chapters = [];
     for (const { step, text } of pub.story) {
       if (chapters.at(-1)?.step !== step) chapters.push({ step, role: this._stepRole(step), title: pub.steps.find((s) => s.id === step)?.title, lines: [] });
       chapters.at(-1).lines.push(text);
     }
-    chapters.push({ step: 'vote', role: 'day', title: 'Le vote', lines: fate });
+    chapters.push({ step: 'vote', role: 'day', title: 'Le vote', lines: this._fate() });
     return html`<div class="panel"><h2>Qui était qui</h2><ul class="cast">${r.players.map((p, s) => html`<li class="${p.won ? 'won' : ''}">
         <span class="bust">${raw(villager(s, r.deaths.some((d) => d.seat === s) ? 'closed' : 'open'))}</span>
         <div><p><b>${nameOf(s)}</b> <span class="tag team-${ROLE_TEAM[p.team]}">${TEAM_LABEL[p.team]}</span></p>
           <p>${ROLE_BY_ID[p.start].name}${p.role !== p.start ? ` → ${ROLE_BY_ID[p.role].name}` : ''}${p.bitten ? ', mordu par les Vampires' : ''}</p>
           <p class="muted">${[r.votes[s] == null ? 'n’a pas voté' : `a voté contre ${nameOf(r.votes[s])}`, p.art && ARTIFACTS[p.art].name].filter(Boolean).join(' · ')}</p>
+          ${this._shots().filter((x) => x.by === s).map((x) => html`<p class="muted">En mourant, tire sur ${nameOf(x.seat)}.</p>`)}
           ${p.why ? html`<p class="muted">${p.why}</p>` : ''}</div>
         <span class="cast-card">${p.mark && p.mark !== 'clarte' ? html`<span class="cast-mark" title="${MARKS[p.mark].name}">${token(`cast${s}`, p.mark)}</span>` : ''}${face(`cast${s}`, p.card)}</span></li>`)}</ul></div>
       <div class="panel"><h2>Le récit de la nuit</h2><ol class="story">${chapters.map((c, i) => html`<li style="animation-delay:${Math.min(i, 14) * 260}ms"><span class="book-art">${medal(`story${i}`, c.role)}</span><div><h3>${c.title}</h3>${c.lines.map((t) => html`<p>${t}</p>`)}</div></li>`)}</ol></div>`;

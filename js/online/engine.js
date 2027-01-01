@@ -2,7 +2,7 @@
 //
 // Il ne tourne que chez le créateur, seul à détenir l'état complet `g`.
 // Les joueurs ne reçoivent que publicView(g), et privateView(g, s) pour leur propre siège.
-import { ROLES } from '../data.js';
+import { ROLES, WOLF_IDS, VAMPIRE_IDS } from '../data.js';
 import { buildSequence, makeContext, totalCards, MIN_PLAYERS, MAX_PLAYERS } from '../sequence.js';
 import { intonate } from '../voice.js';
 import { ACTIONS, ask, seats, others, nameOf, roleName } from './actions.js';
@@ -222,8 +222,12 @@ function openVote(g, now) {
   g.step = 'vote';
   setClock(g, now, [tale('vote'), { text: 'À 3, pointez tous un joueur du doigt : 1, 2, 3 !', kind: 'all', role: 'narrator' }, null], LIMITS.vote * 1000);
   g.voteEnd = g.clock.end;
+  const inDeck = (ids) => g.cards.some((c) => ids.includes(c.role));
+  const text = inDeck(WOLF_IDS) && inDeck(VAMPIRE_IDS)
+    ? 'Qui faut-il éliminer, en secret ? Si les trois camps sont à table, les deux plus désignés meurent.'
+    : 'Qui faut-il éliminer ? Ton vote reste secret jusqu’à ce que tout le monde ait voté.';
   seats(g).forEach((s) => ask(g, s, {
-    text: 'Qui faut-il éliminer ? Ton vote reste secret jusqu’à ce que tout le monde ait voté.',
+    text,
     modes: [{ id: 'vote', zone: 'seat', from: others(g, s), n: 1 }], live: true,
   }));
 }

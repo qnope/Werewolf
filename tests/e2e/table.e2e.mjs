@@ -158,3 +158,37 @@ test('on voit sa carte dès qu’on la découvre, tout le monde voit celle que r
   assert.deepEqual(seen.ballot, [false, true, 1, false, null, 'Touche une personne'], 'le vote s’annule');
   await page.close();
 });
+
+test('bataille épique : le carnet explique les morts, et le tir du Chasseur reste fléché sur la table', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 664 } });
+  await page.goto(server.url);
+  const end = await page.evaluate(async () => {
+    const { newGame, publicView, privateView } = await import('/js/online/engine.js');
+    const { outcome } = await import('/js/online/outcome.js');
+    const { Game } = await import('/js/online/game.js');
+    const root = document.getElementById('app');
+    const roles = ['chasseur', 'vampire', 'loupgarou', 'villageois', 'voyante'];
+    const players = ['Ange', 'Camille', 'Antoine', 'Noa', 'Loïs'].map((name, i) => ({ id: `u${i}`, name }));
+    let g;
+    do g = newGame({ round: 1, players, deck: { ...Object.fromEntries(roles.map((r) => [r, 1])), voleur: 1, sorciere: 1, insomniaque: 1 }, settings: {} }, 1e6); while (`${g.first}` !== `${roles}`);
+    const game = new Game({ root, net: { uid: 'u0', now: () => 1e6 }, code: 'BCDFG', narrator: { on: true, say() {}, hush() {} }, getHost: () => null, menu() {}, pace: 1e-6 });
+    const show = () => game.update({ pub: { host: 'u0', ...publicView(g) }, priv: privateView(g, 0), online: {}, link: true });
+    show();
+    g.votes = [1, 0, 0, 0, 3];
+    Object.assign(g, { phase: 'end', step: 'fin', result: outcome(g) });
+    show();
+    await new Promise((ok) => { setTimeout(ok, 50); });
+    show();
+    const seen = { shots: root.querySelectorAll('.arrows > path.shot').length, arrows: root.querySelectorAll('.arrows > path').length, cast: root.querySelector('.cast li').textContent, vote: [...root.querySelectorAll('.story li:last-child p')].map((p) => p.textContent.replace(/\s/g, ' ')) };
+    game.destroy();
+    return seen;
+  });
+  assert.deepEqual([end.shots, end.arrows], [1, 1], 'les votes s’effacent, le tir reste');
+  assert.match(end.cast, /En mourant, tire sur Camille/);
+  assert.deepEqual(end.vote, [
+    'Le vote élimine Ange (3 voix).',
+    'Camille et Noa sont à égalité à la deuxième place (1 voix chacun) : le vote les épargne.',
+    'Dans un dernier geste, Ange (Chasseur) emporte Camille.',
+  ]);
+  await page.close();
+});
