@@ -132,7 +132,7 @@ const hears = (page, n) => page.waitForFunction((count) => document.querySelecto
 // ---------- les parties ----------
 describe('partie en ligne', { concurrency: 3 }, () => {
   it('se joue à cinq, du code au dénouement, puis se rejoue', { timeout: 90000 }, async () => {
-    const players = await table(['Antoine', 'Léa', '<b id=x>Bob</b>', 'Zoé', 'zoé'], ['loupgarou', 'voyante', 'voleur', 'sorciere', 'cupidon', 'insomniaque', 'loupgarou', 'tanneur']);
+    const players = await table(['Antoine', 'Léa', '<b id=x>Bob</b>', 'Zoé', 'zoé'], ['loupgarou', 'voyante', 'voleur', 'sorciere', 'cupidon', 'insomniaque', 'loupgarou', 'tanneur'], { pace: 0.15 }); // assez lent pour que l'écran, rafraîchi cinq fois par seconde, ne saute aucune phrase
     const [host, lea] = players;
 
     // Les pseudos sont affichés tels quels, jamais interprétés, et deux joueurs ne portent pas le même nom.
@@ -161,7 +161,7 @@ describe('partie en ligne', { concurrency: 3 }, () => {
     for (const p of players) {
       const said = await p.page.evaluate(() => window.__said.join(' '));
       assert.match(said, /Voyante, réveille-toi/);
-      assert.match(said, /Une boule de cristal/);
+      for (const line of [/Un hurlement/, /Une boule de cristal/, /Une fenêtre/, /Un chaudron/, /Les heures passent/]) assert.match(said, line);
     }
 
     await host.page.click('[data-act="again"]');

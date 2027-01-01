@@ -1,12 +1,14 @@
 // La voix du conteur sur chaque téléphone, et le petit carillon du salon.
 // Aucun son n'accompagne jamais un événement privé : les micros sont ouverts, il trahirait un rôle.
 import { Voice } from '../voice.js';
+import { TEMPO } from './engine.js';
 
 export class Narrator {
   constructor({ voiceURI = '', character = true, on = true }) {
     this.voice = new Voice();
     this.voice.voiceURI = voiceURI;
     this.voice.character = character;
+    this.voice.speed = TEMPO; // le même débit que l'horloge commune
     this.on = on;
   }
 
