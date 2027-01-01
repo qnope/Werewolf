@@ -9,8 +9,11 @@ import { ACTIONS, ask, seats, others, nameOf, roleName } from './actions.js';
 import { outcome } from './outcome.js';
 import { TALE } from './tale.js';
 
-export const LIMITS = { act: [8, 30], talk: [1, 15], look: 90, vote: 40 }; // secondes, sauf talk en minutes
-export const DEFAULT_SETTINGS = { act: 15, talk: 5 };
+export const LIMITS = { act: [5, 30], talk: [1, 15], look: 90, vote: 40 }; // secondes, sauf talk en minutes
+export const DEFAULT_SETTINGS = { act: 7, talk: 5 };
+const LONG_CALL = 6500; // au-delà, la consigne mord sur le temps d'action…
+const REST_MIN = 3000; // … mais il reste toujours ces trois secondes
+export const TEMPO = 1.15; // débit de la voix en ligne : un peu plus vif qu'autour d'une vraie table
 
 /** Cartes qu'il manque au paquet (négatif : cartes en trop) : une par joueur, trois au milieu. */
 export const cardsMissing = (playerCount, deck) => playerCount + 3 - totalCards(deck);
@@ -42,7 +45,7 @@ export function shuffle(list, rng) {
 
 /** Durée d'une réplique dite par la synthèse vocale, en millisecondes. Un peu large, pour ne jamais se faire couper. */
 export function lineMs({ text, kind, role }) {
-  return Math.round(intonate(text, kind, role).reduce((ms, seg) => ms + (seg.text.length * 72) / seg.rate + seg.pause, 700));
+  return Math.round(intonate(text, kind, role, { speed: TEMPO }).reduce((ms, seg) => ms + (seg.text.length * 72) / seg.rate + seg.pause, 500));
 }
 
 /** Regroupe les répliques du dépliant par étape : [{ id, role, title, phase, lines: [réplique | null] }], null = temps d'action. */
@@ -69,7 +72,7 @@ function setClock(g, now, lines, actMs) {
   for (const line of lines) {
     if (line === null) {
       seen++;
-      if (seen < waits) { t += ms(2500); continue; } // seul le dernier temps d'attente sert à agir
+      if (seen < waits) { t += ms(1500); continue; } // seul le dernier temps d'attente sert à agir
       t += ms(actMs);
       clock.until = t;
       continue;
@@ -84,13 +87,19 @@ function setClock(g, now, lines, actMs) {
   g.clock = clock;
 }
 
+/** On peut agir dès l'appel : plus la consigne est longue à dire, moins il faut attendre ensuite. */
+function restMs(lines, act) {
+  const call = lines.filter((l) => l && l.kind !== 'sleep').reduce((sum, l) => sum + lineMs(l), 0);
+  return Math.max(REST_MIN, act * 1000 - Math.max(0, call - LONG_CALL));
+}
+
 const tale = (id) => ({ text: TALE[id], kind: 'body', role: 'narrator', tale: true });
 
 /** Durée de la nuit, en millisecondes, pour un paquet et un temps d'action donnés. */
 export function nightMs(deck, act) {
   return nightSteps(deck).reduce((sum, step) => {
     const draft = { pace: 1 };
-    setClock(draft, 0, [tale(step.id), ...step.lines], act * 1000);
+    setClock(draft, 0, [tale(step.id), ...step.lines], restMs(step.lines, act));
     return sum + draft.clock.end;
   }, 0);
 }
@@ -139,7 +148,7 @@ function openStep(g, now, rng) {
   const action = ACTIONS[step.id];
   g.step = step.id;
   g.awake = [];
-  setClock(g, now, [tale(step.id), ...step.lines], g.settings.act * 1000);
+  setClock(g, now, [tale(step.id), ...step.lines], restMs(step.lines, g.settings.act));
   if (!action) return;
   const called = actorsOf(g, step);
   const afraid = step.phase === 'night' && step.id !== 'marques' ? called.filter((s) => g.fear[s]) : [];
@@ -212,6 +221,7 @@ function openVote(g, now) {
   g.phase = 'vote';
   g.step = 'vote';
   setClock(g, now, [tale('vote'), { text: 'À 3, pointez tous un joueur du doigt : 1, 2, 3 !', kind: 'all', role: 'narrator' }, null], LIMITS.vote * 1000);
+  g.voteEnd = g.clock.end;
   seats(g).forEach((s) => ask(g, s, {
     text: 'Qui faut-il éliminer ? Ton vote reste secret jusqu’à ce que tout le monde ait voté.',
     modes: [{ id: 'vote', zone: 'seat', from: others(g, s), n: 1 }], live: true,
@@ -276,6 +286,13 @@ export function act(g, s, msg, now, rng = cryptoRandom) {
     }
     return true;
   }
+  if (msg.type === 'unpick') { // on retire sa voix : le vote reprend le temps qu'il lui restait
+    if (g.phase !== 'vote' || !p.picked) return false;
+    p.picked = null;
+    g.votes[s] = null;
+    g.clock.end = g.clock.until = g.voteEnd;
+    return true;
+  }
   if (msg.type !== 'pick') return false;
   const mode = p.modes.find((m) => m.id === msg.mode);
   const targets = msg.targets;
@@ -285,8 +302,8 @@ export function act(g, s, msg, now, rng = cryptoRandom) {
   if (g.phase === 'vote') {
     p.picked = { mode: mode.id, targets: [...targets] };
     [g.votes[s]] = targets;
-    // Tout le monde a pointé : on laisse un instant pour changer d'avis, puis on révèle.
-    if (g.votes.every((v) => v != null)) g.clock.end = g.clock.until = Math.min(g.clock.end, now + Math.round(3000 * g.pace));
+    // Tout le monde a pointé : on laisse cinq secondes pour changer d'avis, puis on révèle.
+    if (g.votes.every((v) => v != null)) g.clock.end = g.clock.until = Math.min(g.clock.end, now + Math.round(5000 * g.pace));
     return true;
   }
   if (p.live) { // choix commun : il s'affiche chez tous ceux qui sont éveillés

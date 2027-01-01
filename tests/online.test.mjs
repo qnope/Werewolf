@@ -95,8 +95,26 @@ test('l’horloge laisse finir chaque réplique et donne le temps d’agir', () 
   const g = to(deal(['loupgarou', 'loupreveur', 'renfield', 'vampire']), 'loups');
   const { lines, from, until, end } = g.clock;
   lines.reduce((prev, l) => { assert.ok(l.at >= prev); return l.at + lineMs(l); }, 0);
-  assert.ok(from < until && until - lines.at(-2).at >= 10000, 'dix secondes après la dernière consigne');
+  const told = lines.at(-2);
+  assert.ok(until - from >= 10000, 'au moins le temps réglé, à partir de l’appel');
+  assert.ok(until - told.at - lineMs(told) >= 3000, 'et trois secondes après la dernière consigne');
   assert.ok(end >= lines.at(-1).at + lineMs(lines.at(-1)));
+});
+
+test('une étape de nuit tient en vingt secondes environ, avec au moins dix secondes pour agir', () => {
+  const lengths = [];
+  for (const ids of [['copycat', 'vampire', 'comte', 'renfield', 'pestiferee', 'cupidon', 'comploteuse', 'pretre', 'assassin', 'loupgarou', 'loupalpha', 'loupshaman', 'francmacon'], ['loupgarou', 'chose', 'voyante', 'chasseurfantomes', 'trappeur', 'voleur', 'sorciere', 'diseuse', 'gremlin', 'insomniaque', 'divinateur', 'conservateur', 'villageois']]) {
+    const g = newGame({ round: 1, players: NAMES.map((name) => ({ id: name, name })), deck: countOf(ids), settings: {} }, 0);
+    for (advance(g, g.clock.end); g.phase === 'night'; advance(g, g.clock.end)) {
+      if (g.step === 'ouverture') continue;
+      const { start, from, until, end } = g.clock;
+      lengths.push((end - start) / 1000);
+      assert.ok(until - from >= 10000, `${g.step} : ${until - from} ms pour agir`);
+    }
+  }
+  const mean = lengths.reduce((a, b) => a + b) / lengths.length;
+  assert.ok(mean > 17 && mean < 21.5, `${mean.toFixed(1)} s en moyenne`);
+  assert.ok(Math.max(...lengths) < 27, `${Math.max(...lengths)} s au plus`);
 });
 
 // ---------- crépuscule et marques ----------
@@ -273,6 +291,20 @@ test('Loup alpha : la carte Loup-Garou supplémentaire change de place', () => {
   assert.deepEqual(winners(r), [0, 1, 3]);
 });
 
+test('la carte posée par le Loup alpha se choisit comme les autres cartes du milieu', () => {
+  const g = to(deal(['loupalpha', 'copycat', 'voyante', 'sorciere', 'villageois']), 'copycat');
+  const offered = (s) => prompt(g, s).modes.find((m) => m.zone === 'center').from;
+  const all = [0, 1, 2, 3];
+  assert.deepEqual(offered(1), all, 'Copycat');
+  assert.deepEqual(to(g, 'loups') && offered(0), all, 'Loup-Garou seul');
+  assert.deepEqual(to(g, 'voyante') && offered(2), all, 'Voyante');
+  assert.deepEqual(to(g, 'sorciere') && offered(3), all, 'Sorcière');
+  const alpha = g.cards[g.center[3]].role;
+  pick(g, 3, [3]);
+  pick(g, 3, [4]);
+  assert.equal(g.cards[g.at[4]].role, alpha, 'la Sorcière peut la donner');
+});
+
 test('Loup shaman, Voyante, Trappeur : on regarde sans rien déplacer', () => {
   const g = to(deal(['loupshaman', 'voyante', 'trappeur', 'cupidon'], ['tanneur', 'loupgarou', 'villageois']), 'cupidon');
   pick(g, 3, [0, 3]);
@@ -438,6 +470,23 @@ test('on ne vote ni pour soi, ni hors de la table, et le vote reste secret', () 
   assert.equal(publicView(g).result, null);
   assert.ok(!JSON.stringify(publicView(g)).includes('votes'));
   assert.equal(to(g, 'end').result.votes[0], 2, 'on peut changer d’avis');
+});
+
+test('on peut annuler son vote, même quand tout le monde a voté', () => {
+  const g = to(deal(['loupgarou', 'villageois', 'villageois']), 'vote');
+  const { end } = g.clock;
+  const undo = (s, now) => act(g, s, { type: 'unpick', key: prompt(g, s).key }, now);
+  assert.ok(!undo(0, end - 30000), 'rien à annuler');
+  for (const [s, t] of [[0, 1], [1, 0], [2, 0]]) act(g, s, { type: 'pick', key: prompt(g, s).key, mode: 'vote', targets: [t] }, end - 20000);
+  assert.equal(g.clock.end, end - 15000, 'cinq secondes avant la révélation');
+  assert.ok(undo(2, end - 16000));
+  assert.deepEqual(publicView(g).voted, [0, 1]);
+  assert.equal(privateView(g, 2).prompt.picked, null);
+  assert.equal(g.clock.end, end, 'le vote reprend le temps qui lui restait');
+  advance(g, end);
+  assert.deepEqual(g.result.votes, [1, 0, null]);
+  const h = to(deal(['voyante', 'villageois', 'villageois']), 'voyante');
+  assert.ok(!act(h, 0, { type: 'unpick', key: prompt(h, 0).key }, 0), 'seulement pendant le vote');
 });
 
 test('bataille épique : les deux plus désignés meurent, et le Village doit tuer un monstre de chaque', () => {
