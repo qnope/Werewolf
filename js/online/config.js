@@ -15,10 +15,7 @@ export const FIREBASE_CONFIG = {
   appId: '1:969724388242:web:4ba74092c3920381a8974b',
 };
 
-// Le vocal entre joueurs. Tant que VOICE_OPEN est à false, il est en essai : seule l'adresse « …/?vocal » le montre.
-export const VOICE_OPEN = false;
-
-// Ces serveurs publics disent à chaque téléphone son adresse vue d'Internet. Le son n'y passe pas.
+// Pour le vocal entre joueurs : ces serveurs publics disent à chaque téléphone son adresse vue d'Internet. Le son n'y passe pas.
 export const STUN = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
 
 // Facultatif : une adresse qui renvoie des relais (TURN), pour les réseaux où deux téléphones ne se joignent pas directement.

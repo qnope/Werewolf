@@ -32,7 +32,7 @@ Il manque du monde ? Le créateur peut ajouter des joueurs simulés dans le salo
 
 Pour leur parler, le chat propose le jour des phrases à trous, qu'ils comprennent : « Je suis la Sorcière et j'ai donné à Camille la carte Chasseur, prise au milieu. » On touche les mots dorés pour choisir sa carte, ce qu'on a fait de sa nuit, et avec qui. D'autres phrases servent à accuser, défendre ou interroger quelqu'un, ou à dire qu'on ne voit aucun monstre. Ils répondent, vous croient ou non, et en tiennent compte dans leur vote. Qui joue avec le Village trouve sa vraie nuit déjà écrite ; les autres partent d'une phrase vide, à eux d'inventer.
 
-Pour se parler, l'appli a son propre vocal, encore en essai (voir ci-dessous). Sinon, prenez l'appel de votre choix. Dans les deux cas, mettez des écouteurs si les téléphones racontent à voix haute.
+Pour se parler, l'appli a son propre vocal (voir ci-dessous). Sinon, prenez l'appel de votre choix. Dans les deux cas, mettez des écouteurs si les téléphones racontent à voix haute.
 
 À savoir :
 
@@ -46,9 +46,9 @@ Pour se parler, l'appli a son propre vocal, encore en essai (voir ci-dessous). S
 - Un petit robot signale les joueurs simulés. À une table pleine, un vrai joueur qui arrive prend la place du dernier d'entre eux.
 - La carte que pose le Loup alpha compte parmi celles du milieu : les rôles qui regardent ou échangent une carte du milieu peuvent la choisir, comme le prévoit la règle officielle.
 
-### Le vocal, en essai
+### Le vocal
 
-On le trouve en ouvrant le site avec `?vocal` : <https://qnope.github.io/Werewolf/?vocal>. Les invitations envoyées de là gardent ce réglage. Pour l'ouvrir à tous, passer `VOICE_OPEN` à `true` dans [`js/online/config.js`](js/online/config.js). Les règles de la base doivent d'abord être republiées (étape 3 ci-dessous).
+Il demande les règles de la base à jour (étape 3 ci-dessous) : sans elles, le bouton répond que le vocal n'est pas encore activé.
 
 - Chacun touche « Rejoindre le vocal » et autorise son micro. Un toucher le coupe ou le rouvre ; le menu « Quitter » permet de sortir du vocal sans quitter la table.
 - Les micros restent ouverts la nuit. Seul le Masque du Silence coupe celui de son joueur, pendant la discussion et le vote.

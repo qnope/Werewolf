@@ -32,7 +32,7 @@ export class Lobby {
         <button class="btn ghost" data-act="share">${ICON.share} Inviter des joueurs</button></section>
       <section class="panel"><div class="row"><h2>Autour de la table</h2><output class="tally" data-at="count"></output></div><ul class="guests" data-at="guests"></ul><div class="bots" data-at="bots"></div><button class="mic" data-at="mic" hidden></button><button class="chat-bar" data-at="chat" hidden></button></section>
       <section class="panel" data-at="deck"></section>
-      <section class="panel"><label class="switch"><input type="checkbox" data-voice ${this.narrator.on ? raw('checked') : ''}><span>Faire parler ce téléphone<small>La voix du conteur accompagne le texte. Pendant votre appel, mets des écouteurs : sinon, les autres l’entendront aussi par ton micro.</small></span></label></section>
+      <section class="panel"><label class="switch"><input type="checkbox" data-voice ${this.narrator.on ? raw('checked') : ''}><span>Faire parler ce téléphone<small>La voix du conteur accompagne le texte. Au vocal ou pendant un appel, mets des écouteurs : sinon, les autres l’entendront aussi par ton micro.</small></span></label></section>
       <section class="panel settings" data-at="settings" hidden>
         <h2>Réglages</h2>
         ${[['act', 'Temps pour agir la nuit', 's'], ['talk', 'Discussion avant le vote', 'min']].map(([k, label, unit]) => html`

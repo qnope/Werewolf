@@ -1,5 +1,5 @@
 // Entrée du mode en ligne : créer ou rejoindre une partie, puis passer du salon à la table.
-import { FIREBASE_CONFIG, VOICE_OPEN, STUN, RELAY_URL } from './config.js';
+import { FIREBASE_CONFIG, STUN, RELAY_URL } from './config.js';
 import { Net, cleanCode, cleanName, CODE_LENGTH } from './net.js';
 import { Host } from './host.js';
 import { Lobby } from './lobby.js';
@@ -14,8 +14,6 @@ import { html, raw, openSheet, toast, ICON } from './dom.js';
 const TEST = globalThis.__WEREWOLF_ONLINE__ || {};
 const CONFIG = TEST.config || FIREBASE_CONFIG;
 const KEY = 'werewolf.online.v1';
-// En essai, le vocal ne s'affiche que si l'adresse de la page contient « ?vocal ».
-const TRIAL = new URLSearchParams(location.search).has('vocal');
 
 const memory = {
   read() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } },
@@ -178,7 +176,7 @@ class Session {
     this.room = { online: null, pub: null, priv: null, link: true };
     this.news = [];
     this.chat = new Chat({ me: this.net.uid, now: () => this.net.now(), send: (say) => this.net.say(code, say) });
-    if (VOICE_OPEN || TRIAL) this.talk = new Talk({ net: this.net, code, stun: TEST.stun || STUN, relay: RELAY_URL, notify: (text) => toast(html`${text}`, 7000) });
+    this.talk = new Talk({ net: this.net, code, stun: TEST.stun || STUN, relay: RELAY_URL, notify: (text) => toast(html`${text}`, 7000) });
     if (host) await this._lead();
     const keep = (part) => (value) => { this.room[part] = value; this._render(); };
     this.stopWatch = this.net.watch(code, {
@@ -247,7 +245,7 @@ class Session {
   }
 
   async _share() {
-    const url = `${location.origin}${location.pathname}${TRIAL ? '?vocal' : ''}#${this.code}`;
+    const url = `${location.origin}${location.pathname}#${this.code}`;
     const text = `Rejoins ma partie de Loup-Garou. Code : ${this.code}`;
     try {
       if (navigator.share) { await navigator.share({ title: 'Werewolf', text, url }); return; }
