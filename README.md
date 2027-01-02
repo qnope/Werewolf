@@ -30,6 +30,8 @@ Un chat permet aussi de s'écrire, du salon au dénouement. Il se tait la nuit, 
 
 Il manque du monde ? Le créateur peut ajouter des joueurs simulés dans le salon, et même jouer seul avec au moins deux d'entre eux. La nuit, ils jouent leur rôle ; le jour, ils annoncent leur carte dans le chat, vraie ou fausse, accusent et se défendent ; puis ils votent. Ce sont des règles écrites dans le code, qui s'exécutent sur l'appareil du créateur : ni compte, ni clé, ni coût, et rien à régler dans Firebase.
 
+Pour leur parler, le chat propose le jour des phrases à trous, qu'ils comprennent : « Je suis la Sorcière et j'ai donné à Camille la carte Chasseur, prise au milieu. » On touche les mots dorés pour choisir sa carte, ce qu'on a fait de sa nuit, et avec qui. D'autres phrases servent à accuser, défendre ou interroger quelqu'un, ou à dire qu'on ne voit aucun monstre. Ils répondent, vous croient ou non, et en tiennent compte dans leur vote. Qui joue avec le Village trouve sa vraie nuit déjà écrite ; les autres partent d'une phrase vide, à eux d'inventer.
+
 Pour se parler, l'appli a son propre vocal, encore en essai (voir ci-dessous). Sinon, prenez l'appel de votre choix. Dans les deux cas, mettez des écouteurs si les téléphones racontent à voix haute.
 
 À savoir :
@@ -40,7 +42,7 @@ Pour se parler, l'appli a son propre vocal, encore en essai (voir ci-dessous). S
 - Une étape de la nuit dure une vingtaine de secondes. Après l'appel, il reste 7 secondes pour agir, réglables de 5 à 30 dans le salon ; un peu moins quand la consigne est longue, puisqu'on peut agir pendant qu'elle est dite.
 - Un vote peut se changer ou s'annuler. Quand tout le monde a voté, il reste cinq secondes avant la révélation.
 - Si le Village, les Loups-Garous et les Vampires ont chacun un joueur à table, le deuxième plus désigné meurt aussi, même avec une seule voix, et tous ses ex æquo avec lui : c'est la règle officielle des batailles épiques. Le carnet explique chaque mort, et le tir d'un Chasseur éliminé reste fléché en rouge sur la table.
-- Un joueur simulé ne triche pas : il ne décide qu'avec ce qu'un vrai joueur verrait à sa place. Il ne comprend ni vos paroles, ni vos messages, seulement les annonces des autres joueurs simulés. Comme vous ne pouvez pas vous justifier devant lui, il vous accorde un peu le bénéfice du doute.
+- Un joueur simulé ne triche pas : il ne décide qu'avec ce qu'un vrai joueur verrait à sa place. Il ne comprend que les phrases toutes prêtes : ni vos paroles, ni vos autres messages. Tant que vous n'avez pas annoncé votre carte avec l'une d'elles, il vous accorde un peu le bénéfice du doute.
 - Un petit robot signale les joueurs simulés. À une table pleine, un vrai joueur qui arrive prend la place du dernier d'entre eux.
 - La carte que pose le Loup alpha compte parmi celles du milieu : les rôles qui regardent ou échangent une carte du milieu peuvent la choisir, comme le prévoit la règle officielle.
 
@@ -131,7 +133,8 @@ Pour ajouter un rôle : une entrée dans `ROLES`, une étape dans `SCRIPT` s'il 
 | `talk.js` | Le vocal : micro, liaisons directes entre téléphones (WebRTC), bouton et témoins |
 | `bots.js` | Les joueurs simulés, conduits chez le créateur : leurs choix de nuit, leur conversation, leur vote |
 | `mind.js`, `claims.js`, `banter.js` | Ce qu'un joueur simulé retient et déduit, ce qu'il annonce ou invente, et ses phrases |
+| `phrases.js`, `composer.js` | Les phrases à trous que comprennent les joueurs simulés : leur texte et leur sens, puis leur écran dans le chat |
 | `narrator.js`, `deckview.js`, `villagers.js`, `dom.js` | Voix, cartes, portraits et outils d'affichage |
 | `config.js` | Adresse du projet Firebase, réglages du vocal |
 
-Un nouveau rôle qui se réveille demande aussi une entrée dans `ACTIONS` et une phrase dans `TALE`. Pour que les joueurs simulés sachent le jouer, il faut aussi dire ce que son pouvoir change (`deed`, dans `mind.js`), ce qu'il raconte de sa nuit (`STORY`, dans `banter.js`) et s'il peut servir de couverture à un menteur (`bluff`, dans `claims.js`). Ce que voit un joueur passe toujours par `publicView` ou `privateView` : rien de secret ne doit entrer dans la première, et un test le vérifie.
+Un nouveau rôle qui se réveille demande aussi une entrée dans `ACTIONS` et une phrase dans `TALE`. Pour que les joueurs simulés sachent le jouer, il faut aussi dire ce que son pouvoir change (`deed`, dans `mind.js`), ce qu'il raconte de sa nuit (`STORY`, dans `banter.js`), ce qu'un vrai joueur peut en raconter (`THE` et `TALES`, dans `phrases.js`) et s'il peut servir de couverture à un menteur (`bluff`, dans `claims.js`). Ce que voit un joueur passe toujours par `publicView` ou `privateView` : rien de secret ne doit entrer dans la première, et un test le vérifie.

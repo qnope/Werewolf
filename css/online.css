@@ -232,6 +232,20 @@ dialog.sheet:focus-visible { outline: none; }
 .chat-form .text-input { flex: 1; min-width: 0; font-size: 1rem; background: var(--panel); }
 .chat-form .btn { flex: none; width: 54px; min-height: 52px; padding: 0; display: grid; place-items: center; }
 .chat-form .btn svg { width: 24px; height: 24px; }
+/* les phrases toutes prêtes : chaque trou est un mot doré, posé sur une liste à dérouler invisible */
+.says { display: flex; flex-direction: column; gap: 10px; flex: none; padding-top: 10px; border-top: 1px solid var(--line); }
+.says[hidden] { display: none; }
+.says .chips { justify-content: flex-start; gap: 7px; }
+.says .chip { padding: 6px 12px; color: var(--ink); background: var(--bg-2); font-size: .95rem; font-weight: 600; }
+.says .chip.first { color: var(--gold-ink); background: var(--gold); border-color: var(--gold); }
+.says-line { font-size: 1.05rem; line-height: 2.3; }
+.hole { position: relative; display: inline-block; max-width: 100%; padding: 5px 10px; border-radius: 10px; border: 1px solid #efd48a66; background: #efd48a1c; color: var(--gold); font-weight: 700; line-height: 1.3; }
+.hole.empty { border-style: dashed; border-color: var(--gold); font-weight: 500; font-style: italic; }
+.hole select { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.hole:has(select:focus-visible) { outline: 3px solid var(--gold); outline-offset: 2px; }
+.says-actions { display: flex; gap: 10px; padding: 2px 0 calc(14px + var(--safe-b)); }
+.says-actions .ghost { flex: none; width: 54px; padding: 0; }
+@media (pointer: coarse) { .chat-sheet:has(.chat-form input:focus) .says { display: none; } } /* clavier ouvert : la place va à la conversation */
 
 /* ---------- ce que l'on demande au joueur ---------- */
 .dock { display: flex; flex-direction: column; justify-content: center; gap: 10px; min-height: 148px; }

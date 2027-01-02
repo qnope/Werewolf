@@ -161,7 +161,7 @@ export class Lobby {
       ${host && p.id !== this.me ? html`<button class="icon-btn small" data-act="kick" data-id="${p.id}" aria-label="Retirer ${p.name}">${ICON.close}</button>` : ''}</li>`)}
       ${players.length < 3 ? html`<li class="empty">${plural(3 - players.length, 'joueur')} de plus pour commencer</li>` : ''}`);
     put(this.at.bots, html`${host && players.length < MAX_PLAYERS ? html`<button class="btn line ghost" data-act="bot">${ICON.plus} Ajouter un joueur simulé</button>` : ''}
-      ${host || players.some((p) => p.bot) ? html`<p class="muted">Les joueurs simulés jouent leur rôle, bluffent dans le chat et votent. Mais ils ne comprennent ni vos paroles, ni vos messages.</p>` : ''}`);
+      ${host || players.some((p) => p.bot) ? html`<p class="muted">Les joueurs simulés jouent leur rôle, bluffent dans le chat et votent. Ils comprennent les phrases toutes prêtes du chat, mais ni vos paroles, ni vos autres messages.</p>` : ''}`);
 
     const gap = left > 0 ? `Encore ${plural(left, 'carte')} à choisir` : left < 0 ? `${plural(-left, 'carte')} en trop` : 'Paquet complet';
     put(this.at.deck, html`<div class="row"><h2>Le paquet</h2><span class="state ${left ? '' : 'ok'}">${gap}</span></div>

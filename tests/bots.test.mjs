@@ -2,68 +2,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ROLES, ROLE_BY_ID, WOLF_IDS, VAMPIRE_IDS } from '../js/data.js';
-import { newGame, advance, act, callVote, publicView, privateView, readyKey, shuffle } from '../js/online/engine.js';
+import { advance, act, callVote, publicView, privateView } from '../js/online/engine.js';
 import { ARTIFACTS } from '../js/online/actions.js';
 import { newChat, SAY_MAX } from '../js/online/chatlog.js';
-import { playBots, nextBot, newBot } from '../js/online/bots.js';
+import { playBots, nextBot, newBot, hear } from '../js/online/bots.js';
 import { think, campOf } from '../js/online/mind.js';
-import { fakeNet, lead, until, seeded, SEATS } from './outils.mjs';
+import { fakeNet, lead, until, seeded, anything, Party, NAMES, SEATS } from './outils.mjs';
 
-const NAMES = ['Anne-Charlotte 12', 'Bob', 'Éléonore', 'Dan', 'Maximilien-Hugo 2', 'Fred', 'Gus', 'Hana', 'Ivo', 'Jade'];
 const SMALL = { loupgarou: 2, voyante: 1, voleur: 1, gremlin: 1, insomniaque: 1, villageois: 2 };
-
-/** Un paquet au hasard, pour n joueurs. */
-function anyDeck(n, rng) {
-  const deck = {};
-  for (let missing = n + 3; missing;) {
-    const { id, max } = ROLES[Math.floor(rng() * ROLES.length)];
-    if ((deck[id] || 0) < max) { deck[id] = (deck[id] || 0) + 1; missing--; }
-  }
-  return deck;
-}
-
-/** Une table où les sièges de `people` sont de vrais joueurs, qui agissent au hasard, et les autres des joueurs simulés. */
-class Party {
-  constructor({ n = 5, deck, people = [], seed, settings }) {
-    this.rng = seeded(seed);
-    this.now = 1000;
-    this.room = { round: 1, chat: newChat() };
-    const players = NAMES.slice(0, n).map((name, i) => ({ id: `u${i}`, name, bot: !people.includes(i) }));
-    this.g = newGame({ round: 1, players, deck: deck || anyDeck(n, this.rng), settings }, this.now, this.rng);
-    this.react();
-  }
-
-  get bots() { return this.g.players.flatMap((p, s) => (p.bot ? [s] : [])); }
-
-  react() {
-    const { g, rng } = this;
-    playBots(this.room, g, this.now, rng);
-    g.players.forEach(({ bot }, s) => {
-      if (!bot && g.phase === 'cards') act(g, s, { type: 'ready', key: readyKey(g) }, this.now, rng);
-      for (let p; !bot && (p = g.priv[s].prompt) && !p.picked;) {
-        const mode = p.modes[Math.floor(rng() * p.modes.length)];
-        act(g, s, { type: 'pick', key: p.key, mode: mode.id, targets: shuffle([...mode.from], rng).slice(0, mode.n) }, this.now, rng);
-      }
-    });
-  }
-
-  /** Un battement de l'horloge du créateur : un joueur simulé parle ou vote, ou l'histoire avance. */
-  tick() {
-    const { g } = this;
-    this.now = Math.max(this.now, Math.min(g.clock.end, nextBot(g)));
-    playBots(this.room, g, this.now, this.rng);
-    if (this.now >= g.clock.end) advance(g, this.now, this.rng);
-    this.react();
-  }
-
-  to(phase) {
-    for (let i = 0; this.g.phase !== phase; i++) {
-      assert.ok(i < 999, `phase jamais atteinte : ${phase}`);
-      this.tick();
-    }
-    return this;
-  }
-}
 
 // ---------- la nuit ----------
 test('leurs souvenirs, mis bout à bout, racontent exactement la nuit', () => {
@@ -71,7 +17,7 @@ test('leurs souvenirs, mis bout à bout, racontent exactement la nuit', () => {
     const { g } = new Party({ n: 3 + (seed % 8), seed }).to('day');
     const n = g.players.length;
     const when = (f) => g.steps.findIndex((s) => s.id === f.step);
-    const facts = g.players.flatMap((_, s) => [...g.bots.facts[s], ...(g.role[s] === 'renfield' ? [{ step: 'renfield', k: 'gave', seat: s, mark: 'chauvesouris' }] : [])]);
+    const facts = g.players.flatMap((_, s) => [...g.facts[s], ...(g.role[s] === 'renfield' ? [{ step: 'renfield', k: 'gave', seat: s, mark: 'chauvesouris' }] : [])]);
     const row = [...g.first];
     const mid = g.cards.slice(n).map((c) => c.role);
     const marks = Array(n).fill('clarte');
@@ -108,17 +54,17 @@ test('un choix de groupe fait par un vrai joueur n’est pas remplacé', () => {
     playBots(room, g, g.clock.from, rng);
     assert.deepEqual(g.priv[0].prompt.picked.targets, [other]);
     const mate = g.first.lastIndexOf('vampire');
-    assert.deepEqual(g.bots.facts[mate].filter((f) => f.k === 'gave').map((f) => f.seat), [other], 'et il s’en souvient');
+    assert.deepEqual(g.facts[mate].filter((f) => f.k === 'gave').map((f) => f.seat), [other], 'et il s’en souvient');
   }
 });
 
 // ---------- le jour ----------
 test('ils ne trichent pas : ce que leur écran ne montre pas ne change ni leurs paroles ni leur vote', () => {
-  const decide = (g, s) => {
+  const decide = (g, s, to) => {
     const room = { round: 1, chat: newChat() };
     const rng = seeded(7);
-    for (let turn = 0; turn < 2; turn++) {
-      Object.assign(g.bots, { queue: [s], replies: [], at: g.clock.from, pace: 1 });
+    for (const replies of [to ? [{ seat: s, to }] : [], [], []]) { // répond au vrai joueur, puis parle à son tour
+      Object.assign(g.bots, { queue: [s], replies, at: g.clock.from, pace: 1 });
       playBots(room, g, g.clock.from, rng);
     }
     callVote(g, g.clock.from);
@@ -134,6 +80,10 @@ test('ils ne trichent pas : ce que leur écran ne montre pas ne change ni leurs 
     // Tous les autres parlent d'abord.
     Object.assign(g.bots, { queue: g.players.flatMap((p, x) => (p.bot && x !== s ? [x] : [])), replies: [], at: now });
     while (g.bots.at != null) playBots(room, g, g.bots.at, rng);
+    // Le vrai joueur dit quelque chose, et s doit lui répondre.
+    hear(room, g, 1, anything(publicView(g), 1, rng), 1, now, rng);
+    const [answer] = g.bots.replies;
+    const to = answer && { ...answer.to, judge: seed % 2 ? s : undefined };
     // Puis on brouille tout ce que s ne voit pas : les cartes, les marques, les artefacts, la mémoire des autres.
     const h = structuredClone(g);
     const any = () => ROLES[Math.floor(rng() * ROLES.length)].id;
@@ -147,13 +97,13 @@ test('ils ne trichent pas : ce que leur écran ne montre pas ne change ni leurs 
       h.first[x] = any();
       h.role[x] = any();
       Object.assign(h.priv[x], { mark: null, art: null, log: [] });
-      if (h.bots.facts[x]) h.bots.facts[x] = [];
+      if (h.facts[x]) h.facts[x] = [];
     });
     h.story = [];
     assert.deepEqual(publicView(h), publicView(g));
     assert.deepEqual(privateView(h, s), privateView(g, s));
-    const choice = decide(g, s);
-    assert.deepEqual(decide(h, s), choice, `partie ${seed}`);
+    const choice = decide(g, s, to);
+    assert.deepEqual(decide(h, s, to), choice, `partie ${seed}`);
     assert.ok(choice[1] != null && choice[1] !== s);
     spoken += choice[0].length;
   }

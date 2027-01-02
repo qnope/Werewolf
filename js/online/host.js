@@ -2,7 +2,7 @@
 // L'état complet est gardé dans la partie « secret » de la base, lisible par lui seul, pour survivre à une coupure.
 import { newGame, advance, act, publicView, privateView, extendTalk, callVote, cardsMissing, blocker, DEFAULT_SETTINGS, LIMITS } from './engine.js';
 import { newChat, say } from './chatlog.js';
-import { newBot, playBots, nextBot } from './bots.js';
+import { newBot, playBots, nextBot, hear, hints } from './bots.js';
 import { MAX_PLAYERS } from '../sequence.js';
 import { ROLES, ROLE_BY_ID } from '../data.js';
 
@@ -26,6 +26,7 @@ export class Host {
   async start() {
     const saved = await this.net.loadSecret(this.code);
     if (saved) { this.room = { bots: [], chat: newChat(), ...saved.room }; this.g = saved.g; }
+    if (this.g && !this.g.facts) this.g = null; // manche commencée avec une ancienne version du site : retour au salon
     const tab = Math.random().toString(36).slice(2);
     this.stops.push(await this.net.claim(this.code, tab, () => { this.stop(); this.on.lost(); }));
     this.ready = true;
@@ -152,14 +153,18 @@ export class Host {
     const { g, room } = this;
     let said = false;
     let moved = false;
-    for (const [id, text] of Object.entries(map)) {
-      const player = [...(g?.players || []), ...this.players].find((p) => p.id === id);
-      if (!player || this.handled.get(id) === text) continue;
-      this.handled.set(id, text);
+    for (const [uid, text] of Object.entries(map)) {
+      const player = [...(g?.players || []), ...this.players].find((p) => p.id === uid);
+      if (!player || this.handled.get(uid) === text) continue;
+      this.handled.set(uid, text);
       let msg = null;
       try { msg = JSON.parse(text); } catch { /* geste illisible : ignoré */ }
-      if (Array.isArray(msg?.say) && say(room, g, player, msg.say[1], msg.say[0] ?? null)) said = true;
-      if (g?.players.includes(player) && act(g, g.players.indexOf(player), msg, this.net.now())) moved = true;
+      const [id = null, words] = Array.isArray(msg?.say) ? msg.say : [];
+      const seat = g ? g.players.indexOf(player) : -1;
+      // Une phrase toute prête voyage en morceaux : les joueurs simulés la comprennent, et vont y répondre.
+      if (seat >= 0 && words && typeof words === 'object') { if (hear(room, g, seat, words, id, this.net.now())) moved = true; }
+      else if (words !== undefined && say(room, g, player, words, id)) said = true;
+      if (seat >= 0 && act(g, seat, msg, this.net.now())) moved = true;
     }
     if (moved) this._next(); else if (said) this._publish();
   }
@@ -187,7 +192,8 @@ export class Host {
     const { room, g } = this;
     const table = g ? publicView(g) : { v: 1, phase: 'lobby', round: room.round, players: this.players, deck: room.deck, settings: room.settings };
     const views = { secret: { room, g }, public: { host: this.net.uid, chat: room.chat.list, ...table } };
-    g?.players.forEach(({ id, bot }, s) => { if (!bot) views[`private/${id}`] = privateView(g, s); });
+    const chatty = g?.bots && g.phase === 'day'; // des joueurs simulés écoutent
+    g?.players.forEach(({ id, bot }, s) => { if (!bot) views[`private/${id}`] = { ...privateView(g, s), ...(chatty && { phrases: hints(g, s) }) }; });
     const patch = { ...extra };
     for (const [path, view] of Object.entries(views)) {
       const text = JSON.stringify(view);
