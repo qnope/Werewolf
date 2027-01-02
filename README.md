@@ -8,13 +8,29 @@ Appli de fan non officielle, sans lien avec l'éditeur du jeu. Les illustrations
 
 ## Ce que fait l'appli
 
-- **Choix des rôles** : les 28 personnages, classés par camp, avec leur numéro de jeton. Le nombre de joueurs se calcule tout seul : une carte par joueur et trois au milieu.
+- **Choix des rôles** : les 30 personnages, classés par camp, avec leur numéro de jeton. Le nombre de joueurs se calcule tout seul : une carte par joueur et trois au milieu.
+- **Scénarios** : les 31 du livret, avec leurs cartes pour chaque nombre de joueurs. On en touche un, le paquet est prêt, et on peut encore y changer une carte (voir [Les scénarios du livret](#les-scénarios-du-livret)).
 - **Marques** : dès qu'un rôle à marque est choisi, l'appli liste les marques à préparer, ajoute la phase Crépuscule et la découverte des marques, et adapte les répliques du Trappeur, du Gremlin et de la Diseuse de bonne aventure.
 - **Nuit racontée** : les répliques du dépliant du maître du jeu, dans l'ordre des jetons, avec pause, retour au rôle précédent et saut. Le temps d'action de chaque rôle se règle de 5 à 15 secondes.
 - **Une intonation par rôle** : chaque personnage a sa hauteur de voix, son débit, sa mélodie de phrase et ses silences (voir `js/voice.js`).
 - **Jour** : minuteur de discussion, puis décompte du vote.
 - **Vainqueur** : le schéma de vérification, question par question, en partie classique ou en bataille épique (Village contre Loups-Garous contre Vampires).
 - **En ligne** : chacun sur son téléphone, à distance, réunis par un code autour de la même table (voir plus bas).
+
+### Les scénarios du livret
+
+L'appli suit le livret français à la lettre, sauf dans quatre scénarios où il se trompe. Dans les trois premiers, il demande en double une carte que la boîte n'a qu'une fois.
+
+| Scénario | Le livret | L'appli |
+| --- | --- | --- |
+| Confusion, à 8 et 9 joueurs | Un second Loup rêveur | Le Loup shaman |
+| Incertitudes, à 9 et 10 joueurs | Un second Loup rêveur | Le Loup shaman |
+| Bêtes traquées, à 9 et 10 joueurs | Un second Chasseur de fantômes | Le Copycat |
+| Revenants | Deux lignes « 9 joueurs » | La seconde est celle de 10 joueurs |
+
+Pour les deux derniers, c'est ce que dit la [règle anglaise](https://rulespal.com/one-night-ultimate-werewolf-epic-battle/rulebook). Elle a la même erreur que le livret pour les deux premiers : le Loup shaman y est un choix de l'appli.
+
+L'Anarchie tire ses cartes au hasard dans toute la boîte, avec trois Loups-Garous ou Vampires au maximum. En ligne, chaque manche a son propre tirage.
 
 ## Utilisation
 
@@ -24,7 +40,7 @@ La voix utilise la synthèse vocale du navigateur (Web Speech API). Sa qualité 
 
 ## Jouer en ligne
 
-Une personne touche « Créer une partie » et donne le code de cinq lettres ; les autres touchent « Rejoindre la partie » et l'entrent. On joue de 3 à 10. À chaque arrivée, le créateur est prévenu et choisit une carte de plus pour le paquet. Ensuite, les cartes sont distribuées au hasard, la table apparaît à l'écran, et l'histoire se raconte étape par étape, au même moment chez tout le monde : la nuit, la discussion, le vote, puis le récit de ce qui s'est vraiment passé.
+Une personne touche « Créer une partie » et donne le code de cinq lettres ; les autres touchent « Rejoindre la partie » et l'entrent. On joue de 3 à 10. Le créateur choisit un scénario du livret, dont les cartes suivent le nombre de joueurs ; ou il compose le paquet lui-même, et l'appli lui demande une carte de plus à chaque arrivée. Ensuite, les cartes sont distribuées au hasard, la table apparaît à l'écran, et l'histoire se raconte étape par étape, au même moment chez tout le monde : la nuit, la discussion, le vote, puis le récit de ce qui s'est vraiment passé.
 
 Un chat permet aussi de s'écrire, du salon au dénouement. Il se tait la nuit, quand tout le monde dort, et pour qui reçoit le Masque du Silence. Il ne demande aucun réglage de plus dans Firebase : les messages passent par l'appareil du créateur, comme les gestes.
 
@@ -42,6 +58,7 @@ Pour se parler, l'appli a son propre vocal (voir ci-dessous). Sinon, prenez l'ap
 - Une étape de la nuit dure une vingtaine de secondes. Après l'appel, il reste 7 secondes pour agir, réglables de 5 à 30 dans le salon ; un peu moins quand la consigne est longue, puisqu'on peut agir pendant qu'elle est dite.
 - Un vote peut se changer ou s'annuler. Quand tout le monde a voté, il reste cinq secondes avant la révélation.
 - Si le Village, les Loups-Garous et les Vampires ont chacun un joueur à table, le deuxième plus désigné meurt aussi, même avec une seule voix, et tous ses ex æquo avec lui : c'est la règle officielle des batailles épiques. Le carnet explique chaque mort, et le tir d'un Chasseur éliminé reste fléché en rouge sur la table.
+- Le joueur que pointe le Garde du corps ne peut pas mourir, ni le Maître si un autre Vampire le pointe. Le suivant meurt à sa place, s'il a au moins deux voix. Aucune règle trouvée ne précise deux cas, que l'appli tranche ainsi : cette protection arrête aussi le tir du Chasseur, et en cas d'égalité elle ne sauve que le joueur protégé. Rien ne protège, en revanche, d'un chagrin d'amour.
 - Un joueur simulé ne triche pas : il ne décide qu'avec ce qu'un vrai joueur verrait à sa place. Il ne comprend que les phrases toutes prêtes : ni vos paroles, ni vos autres messages. Tant que vous n'avez pas annoncé votre carte avec l'une d'elles, il vous accorde un peu le bénéfice du doute.
 - Un petit robot signale les joueurs simulés. À une table pleine, un vrai joueur qui arrive prend la place du dernier d'entre eux.
 - La carte que pose le Loup alpha compte parmi celles du milieu : les rôles qui regardent ou échangent une carte du milieu peuvent la choisir, comme le prévoit la règle officielle.
@@ -100,6 +117,7 @@ Le workflow `.github/workflows/ci.yml` tourne à chaque push, sur toutes les bra
 | Fichier | Rôle |
 | --- | --- |
 | `js/data.js` | Rôles, marques et répliques du maître du jeu |
+| `js/scenarios.js` | Scénarios du livret : leurs cartes selon le nombre de joueurs, et la liste où les choisir, commune aux deux modes |
 | `js/details.js` | Fiches détaillées : pouvoir complet, victoire, conseil, phrase d'ambiance |
 | `js/sequence.js` | Construit le déroulé de la nuit selon les rôles choisis |
 | `js/voice.js` | Synthèse vocale et intonations par rôle |

@@ -5,6 +5,7 @@ import { newChat, say } from './chatlog.js';
 import { newBot, playBots, nextBot, hear, hints } from './bots.js';
 import { MAX_PLAYERS } from '../sequence.js';
 import { ROLES, ROLE_BY_ID } from '../data.js';
+import { SCENARIO_BY_ID, deckOf, fits } from '../scenarios.js';
 
 const clamp = (v, [lo, hi]) => Math.min(hi, Math.max(lo, Math.round(v) || lo));
 
@@ -12,7 +13,7 @@ export class Host {
   /** on : { arrival(joueur), change(), lost() }. pace accélère la partie pendant les tests. */
   constructor({ net, code, on, pace = 1, settings }) {
     Object.assign(this, { net, code, on, pace });
-    this.room = { round: 1, deck: {}, settings: { ...DEFAULT_SETTINGS, ...settings }, known: [], bots: [], chat: newChat() };
+    this.room = { round: 1, deck: {}, scenario: null, settings: { ...DEFAULT_SETTINGS, ...settings }, known: [], bots: [], chat: newChat() };
     this.g = null;
     this.guests = {};
     this.players = [];
@@ -63,6 +64,7 @@ export class Host {
     const fresh = list.filter((p) => p.id !== this.net.uid && !known.includes(p.id));
     this.room.known = list.map((p) => p.id);
     if (!this.ready) return;
+    this._follow();
     this._publish();
     this._actions(this.slots); // ce qu'un nouvel inscrit a pu écrire avant d'être dans la liste
     if (!this.g) fresh.forEach(({ id, name }, i) => this.on.arrival({ id, name, instead: gone[i]?.name }));
@@ -76,15 +78,35 @@ export class Host {
   }
 
   get missing() { return cardsMissing(this.players.length, this.room.deck); }
-  get blocker() { return blocker(this.players.length, this.room.deck); }
+  /** Le scénario du livret que suit le paquet, ou undefined si le créateur l'a composé lui-même. */
+  get scenario() { return SCENARIO_BY_ID[this.room.scenario]; }
+  get blocker() {
+    const { scenario, players } = this;
+    if (!scenario || fits(scenario, players.length)) return blocker(players.length, this.room.deck);
+    return `« ${scenario.name} » se joue ${players.length < scenario.min ? `à partir de ${scenario.min} joueurs` : `à ${scenario.max} joueurs au maximum`}.`;
+  }
 
-  /** Ajoute (delta 1) ou retire (delta -1) une carte du paquet. */
+  /** Suit un scénario du livret. Choisir de nouveau l'Anarchie refait son tirage. */
+  play(id) {
+    if (this.g || !Object.hasOwn(SCENARIO_BY_ID, id)) return;
+    this.room.scenario = id;
+    this._follow(true);
+    this._publish();
+  }
+
+  /** Donne au paquet les cartes du scénario, pour le nombre de joueurs présents. redraw : refait le tirage d'une Anarchie. */
+  _follow(redraw = false) {
+    if (this.scenario && !this.g) this.room.deck = deckOf(this.room.scenario, this.players.length, redraw ? {} : this.room.deck);
+  }
+
+  /** Ajoute (delta 1) ou retire (delta -1) une carte du paquet, qui ne suit plus aucun scénario. */
   card(id, delta) {
     const role = ROLE_BY_ID[id];
     if (!role || this.g) return;
     const count = Math.min(role.max, Math.max(0, (this.room.deck[id] || 0) + delta));
     const deck = { ...this.room.deck, [id]: count };
     this.room.deck = Object.fromEntries(ROLES.filter((r) => deck[r.id] > 0).map((r) => [r.id, deck[r.id]]));
+    this.room.scenario = null;
     this._publish();
   }
 
@@ -114,7 +136,7 @@ export class Host {
   extend() { this._do(() => extendTalk(this.g, this.net.now())); }
   vote() { this._do(() => callVote(this.g, this.net.now())); }
 
-  /** Retour au salon, avec les mêmes joueurs et le même paquet. */
+  /** Retour au salon, avec les mêmes joueurs et le même paquet, ou un nouveau tirage dans une Anarchie. */
   async lobby() {
     if (!this.g) return;
     clearTimeout(this.timer);
@@ -123,6 +145,7 @@ export class Host {
     this.room.round++;
     this.sent = {};
     this.handled.clear();
+    this._follow(true); // un joueur a pu s'en aller pendant la manche
     this._publish(wipe);
     await this.net.setOpen(this.code, true);
   }
@@ -190,7 +213,7 @@ export class Host {
   _publish(extra = {}) {
     if (!this.ready) return;
     const { room, g } = this;
-    const table = g ? publicView(g) : { v: 1, phase: 'lobby', round: room.round, players: this.players, deck: room.deck, settings: room.settings };
+    const table = g ? publicView(g) : { v: 1, phase: 'lobby', round: room.round, players: this.players, deck: room.deck, scenario: room.scenario, settings: room.settings };
     const views = { secret: { room, g }, public: { host: this.net.uid, chat: room.chat.list, ...table } };
     const chatty = g?.bots && g.phase === 'day'; // des joueurs simulés écoutent
     g?.players.forEach(({ id, bot }, s) => { if (!bot) views[`private/${id}`] = { ...privateView(g, s), ...(chatty && { phrases: hints(g, s) }) }; });

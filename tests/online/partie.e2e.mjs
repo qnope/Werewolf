@@ -422,6 +422,46 @@ describe('partie en ligne', { concurrency: 3 }, () => {
     await leave(players);
   });
 
+  it('suit un scénario du livret, des premières arrivées à la manche suivante', { timeout: 60000 }, async () => {
+    const host = await create('Antoine');
+    const shows = (page, text) => page.waitForSelector(`[data-at="deck"]:has-text("${text}")`);
+    const cards = (page, n) => page.waitForFunction((k) => document.querySelectorAll('.deck li').length === k, n);
+    await host.page.click('[data-act="scenarios"]');
+    await host.page.click('.counts [data-n="4"]');
+    await host.page.click('[data-act="scenario"][data-id="pour-le-roi"]');
+    await host.page.waitForSelector('.scenarios', { state: 'detached' });
+    await shows(host.page, 'Encore 2 joueurs');
+    await cards(host.page, 6);
+
+    // Les invités voient le scénario, et le créateur n'a plus de carte à choisir à chaque arrivée.
+    const lea = await join(host.code, 'Léa');
+    await shows(lea.page, 'Pour le Roi');
+    await lea.page.waitForSelector('.waiting-line:has-text("On attend encore 1 joueur")');
+    assert.equal(await lea.page.$('[data-act="scenarios"]'), null, 'seul le créateur choisit');
+    const karim = await join(host.code, 'Karim');
+    await shows(karim.page, 'Paquet complet');
+    await cards(karim.page, 6);
+    const zoe = await join(host.code, 'Zoé');
+    const players = [host, lea, karim, zoe];
+    await Promise.all(players.map((p) => cards(p.page, 7)));
+    await host.page.waitForSelector('.toast:has-text("Zoé")');
+    assert.equal(await host.page.$('.picker'), null);
+
+    // Le Maître et le Garde du corps se jouent comme les autres, puis le scénario reste pour la manche suivante.
+    await host.page.click('[data-act="launch"]');
+    await Promise.all(players.map(peek));
+    await Promise.all(players.map(robot));
+    await Promise.all(players.map((p) => phase(p.page, 'day')));
+    await host.page.click('[data-act="vote"]');
+    const ends = await Promise.all(players.map(verdict));
+    for (const end of ends) assert.deepEqual(end, ends[0]);
+    await host.page.click('[data-act="again"]');
+    await Promise.all(players.map((p) => shows(p.page, 'Pour le Roi')));
+    await host.page.waitForSelector('[data-act="launch"]:not(:disabled)');
+    noErrors(players);
+    await leave(players);
+  });
+
   it('survit aux rechargements et au départ du créateur', { timeout: 90000 }, async () => {
     const players = await table(['Antoine', 'Léa', 'Karim'], ['loupgarou', 'voyante', 'voleur', 'sorciere', 'villageois', 'insomniaque'], { pace: 0.1 });
     const [host, lea, karim] = players;

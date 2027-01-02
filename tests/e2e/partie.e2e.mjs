@@ -89,6 +89,66 @@ test('la fiche d’un rôle détaille la carte et permet de l’ajouter', async 
   await page.close();
 });
 
+test('un scénario du livret prépare les cartes et suit le nombre de joueurs', async () => {
+  const { page, errors } = await open();
+  const players = () => page.textContent('#players');
+  const cards = () => page.$$eval('.role.on', (all) => all.map((el) => [el.dataset.id, Number(el.querySelector('output')?.textContent || 1)]));
+  const deck = async () => Object.fromEntries(await cards());
+  const closed = () => page.waitForSelector('dialog.sheet:not([open])', { state: 'attached' });
+  const step = (n) => `[data-act="players"][data-n="${n}"]`;
+  assert.ok(await page.isHidden(step(1)), 'sans scénario, le nombre de joueurs se déduit des cartes');
+
+  await page.click('[data-act="scenarios"]');
+  assert.equal(await page.locator('[data-act="scenario"]').count(), 31);
+  assert.equal(await page.textContent('.counts [aria-pressed="true"]'), '5', 'le nombre de joueurs actuel');
+  await page.click('.counts [data-n="8"]');
+  assert.match(await page.textContent('.scenarios'), /16 scénarios se jouent à 8\./);
+  await page.click('[data-id="metamorphoses-malefiques"]');
+  await closed();
+  assert.equal(await players(), '8');
+  assert.deepEqual(await deck(), { copycat: 1, sorciere: 1, voyante: 1, voleur: 1, gremlin: 1, insomniaque: 1, conservateur: 1, loupgarou: 1, loupreveur: 1, loupalpha: 1, loupshaman: 1 });
+  assert.match(await page.textContent('#scenario'), /Métamorphoses maléfiques.*Cartes à sortir.: Loup alpha, Loup shaman, Copycat/s);
+  assert.match(await page.textContent('#cards-note'), /Loup alpha.*Conservateur : préparez les artefacts, sans le dentier du Vampire\./);
+
+  // Un joueur de moins, puis la page rechargée : on reste dans le scénario.
+  await page.click(step(-1));
+  assert.equal(await players(), '7');
+  assert.ok(!('conservateur' in await deck()));
+  await page.reload();
+  assert.equal(await players(), '7');
+  assert.match(await page.textContent('#scenario'), /Métamorphoses maléfiques/);
+  for (let n = 7; n > 3; n--) await page.click(step(-1));
+  assert.ok(await page.isDisabled(step(-1)), 'il se joue à partir de 3');
+
+  // Un scénario pour un autre nombre de joueurs : on prend le plus proche.
+  await page.click('[data-act="scenarios"]');
+  await page.click('[data-id="dernier-combat"]');
+  await closed();
+  assert.equal(await players(), '8');
+  assert.equal((await deck()).francmacon, 2);
+  assert.match(await page.textContent('#marks'), /Marque du Vampire/);
+
+  // Anarchie : le tirage grandit avec la table, et se refait à la demande.
+  await page.click('[data-act="scenarios"]');
+  await page.click('[data-id="anarchie"]');
+  await closed();
+  const before = await deck();
+  await page.click(step(1));
+  assert.equal(await players(), '9');
+  const grown = await deck();
+  for (const [id, n] of Object.entries(before)) assert.ok(grown[id] >= n, id);
+  await page.click('[data-act="redraw"]');
+  assert.equal(await players(), '9');
+  assert.notDeepEqual(await deck(), grown);
+
+  // Une carte changée à la main : ce n'est plus le scénario du livret.
+  await page.click('.role.on [data-act="toggle"]');
+  assert.match(await page.textContent('#scenario'), /Suivez l’un des 31 scénarios/);
+  assert.ok(await page.isHidden(step(1)));
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test('une partie entière, de la nuit au vainqueur', async () => {
   const { page, errors } = await open({ selection: { loupgarou: 1, vampire: 1, cupidon: 1, voyante: 1, chasseur: 1, tanneur: 1, villageois: 2 }, wait: 5 });
   await page.click('[data-act="start"]');

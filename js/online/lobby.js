@@ -1,6 +1,7 @@
-// Le salon : le code à partager, les joueurs qui arrivent, et le paquet que le créateur compose carte par carte.
+// Le salon : le code à partager, les joueurs qui arrivent, et le paquet que le créateur tire d'un scénario ou compose carte par carte.
 import { ROLES, ROLE_BY_ID, TEAMS, WOLF_IDS, VAMPIRE_IDS } from '../data.js';
-import { totalCards, MAX_PLAYERS } from '../sequence.js';
+import { totalCards, MIN_PLAYERS, MAX_PLAYERS } from '../sequence.js';
+import { SCENARIO_BY_ID, rangeOf, scenarioChoice } from '../scenarios.js';
 import { html, raw, put, plural, list, openSheet, toast, ICON } from './dom.js';
 import { face, roleSheet } from './deckview.js';
 import { cardsMissing, nightMs, LIMITS } from './engine.js';
@@ -8,14 +9,15 @@ import { villager } from './villagers.js';
 
 const TEAM_ORDER = ['village', 'wolves', 'vampires', 'solo'];
 
-/** Remarques utiles sur un paquet, sans rien empêcher. */
-export function advice(deck) {
+/** Remarques utiles sur un paquet, sans rien empêcher. Celui d'un scénario n'appelle aucune critique. */
+export function advice(deck, scenario) {
   const notes = [];
-  if (!totalCards(deck)) return notes;
   const any = (ids) => ids.some((id) => deck[id]);
-  if (!any([...WOLF_IDS, ...VAMPIRE_IDS])) notes.push('Aucun Loup-Garou ni Vampire pour l’instant : il n’y aurait personne à démasquer.');
-  if (deck.renfield && !any(VAMPIRE_IDS)) notes.push('Renfield n’a d’intérêt qu’avec des Vampires.');
-  if (deck.francmacon === 1) notes.push('Les Francs-maçons se jouent par deux.');
+  if (!scenario && totalCards(deck)) {
+    if (!any([...WOLF_IDS, ...VAMPIRE_IDS])) notes.push('Aucun Loup-Garou ni Vampire pour l’instant : il n’y aurait personne à démasquer.');
+    if (deck.renfield && !any(VAMPIRE_IDS)) notes.push('Renfield n’a d’intérêt qu’avec des Vampires.');
+    if (deck.francmacon === 1) notes.push('Les Francs-maçons se jouent par deux.');
+  }
   if (deck.loupalpha) notes.push('Loup alpha : une carte Loup-Garou de plus sera posée au milieu, elle ne compte pas dans le paquet.');
   return notes;
 }
@@ -54,6 +56,7 @@ export class Lobby {
 
   destroy() {
     this.picker?.close();
+    this.chooser?.close();
     this.root.onclick = null;
     this.root.oninput = null;
   }
@@ -66,6 +69,8 @@ export class Lobby {
     else if (act === 'role') openSheet(roleSheet(id));
     else if (!host) return;
     else if (act === 'pick') this._openPicker();
+    else if (act === 'scenarios') this._openScenarios();
+    else if (act === 'redraw') host.play(host.room.scenario);
     else if (act === 'less') host.card(id, -1);
     else if (act === 'bot') host.addBot();
     else if (act === 'kick') this._kick(id);
@@ -82,12 +87,25 @@ export class Lobby {
     });
   }
 
-  /** Un joueur vient d'arriver : le créateur est prévenu et choisit une carte de plus. */
+  /** Un joueur vient d'arriver : le créateur est prévenu et choisit une carte de plus, sauf si un scénario s'en charge. */
   arrival(player) {
-    this.arrived.push(player.name);
     const host = this.getHost();
-    if (host.missing > 0) this._openPicker();
-    else toast(html`${ICON.bell}<span><b>${player.name}</b> a rejoint la table${player.instead ? `, à la place de ${player.instead}` : ''}.</span>`);
+    if (host.missing > 0 && !host.scenario) { this.arrived.push(player.name); this._openPicker(); } else toast(html`${ICON.bell}<span><b>${player.name}</b> a rejoint la table${player.instead ? `, à la place de ${player.instead}` : ''}.</span>`);
+  }
+
+  /** Les scénarios du livret, d'abord pour le nombre de joueurs déjà là. */
+  _openScenarios() {
+    let count = Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, this.pub.players.length));
+    const view = () => html`<div class="sheet-top"><h2>Choisir un scénario</h2><button class="icon-btn" data-act="close" aria-label="Fermer la liste">${ICON.close}</button></div>${raw(scenarioChoice(count, this.pub.scenario))}`;
+    this.chooser = openSheet(view(), {
+      onTap: (act, btn) => {
+        if (act === 'scenario') { this.getHost()?.play(btn.dataset.id); this.chooser.close(); return; }
+        count = Number(btn.dataset.n);
+        this.chooser.put(view());
+        this.chooser.el.querySelector('.counts [aria-pressed="true"]').focus();
+      },
+      onClose: () => { this.chooser = null; },
+    });
   }
 
   _openPicker() {
@@ -148,36 +166,52 @@ export class Lobby {
     this.at.night.textContent = `Avec ce paquet, la nuit durera environ ${Math.max(1, Math.round(nightMs(deck, settings.act) / 60000))} min.`;
   }
 
+  /** Le paquet : le scénario qu'il suit, ses cartes et, chez le créateur, de quoi le changer. left : les cartes qui manquent, ou en trop si c'est négatif. */
+  _deck({ deck, players, scenario: id }, left) {
+    const host = this.getHost();
+    const scenario = SCENARIO_BY_ID[id];
+    const total = totalCards(deck);
+    // Un scénario a toujours le bon nombre de cartes : si le compte n'y est pas, ce sont des joueurs qui manquent, ou qui sont de trop.
+    const gap = !left ? 'Paquet complet' : scenario ? (left < 0 ? `Encore ${plural(-left, 'joueur')}` : `${plural(left, 'joueur')} de trop`)
+      : left > 0 ? `Encore ${plural(left, 'carte')} à choisir` : `${plural(-left, 'carte')} en trop`;
+    const source = scenario ? html`<p>Scénario : <b>${scenario.name}</b></p><p class="muted">${scenario.level} · ${rangeOf(scenario)}. Le paquet suit le nombre de joueurs : ${total} cartes pour ${total - 3}, dont trois au milieu de la table.</p>`
+      : html`<p class="muted">${total} sur ${players.length + 3} : une carte par joueur, et trois au milieu de la table.</p>`;
+    return html`<div class="row"><h2>Le paquet</h2><span class="state ${left ? '' : 'ok'}">${gap}</span></div>${source}
+      ${total ? html`<ul class="deck">${Object.entries(deck).map(([id, n]) => html`<li><button class="deck-card" data-act="role" data-id="${id}" aria-label="${ROLE_BY_ID[id].name}">${face('deck', id)}${n > 1 ? html`<b class="times">×${n}</b>` : ''}</button>
+        ${host && !scenario ? html`<button class="icon-btn small" data-act="less" data-id="${id}" aria-label="Retirer une carte ${ROLE_BY_ID[id].name}">−</button>` : ''}</li>`)}</ul>` : ''}
+      ${host ? html`${total ? '' : html`<p>Choisis un scénario du livret : ses cartes suivront le nombre de joueurs. Ou compose ton paquet : d’abord ${plural(left, 'carte')}, une par joueur et trois pour le milieu, puis une de plus à chaque arrivée.</p>`}
+        <button class="btn line ${total ? 'ghost' : 'primary'}" data-act="scenarios">${ICON.book} ${scenario ? 'Changer de scénario' : 'Choisir un scénario'}</button>
+        ${scenario?.random ? html`<button class="btn line ghost" data-act="redraw">${ICON.cards} Nouveau tirage</button>` : ''}
+        <button class="btn line ${total && left > 0 && !scenario ? 'primary' : 'ghost'}" data-act="pick">${ICON.plus} ${left > 0 && !scenario ? 'Choisir les cartes' : 'Changer les cartes'}</button>
+        ${advice(deck, scenario).map((t) => html`<p class="notice">${t}</p>`)}` : ''}`;
+  }
+
   update({ pub, online }) {
     this.pub = pub;
     const host = this.getHost();
     const { players, deck } = pub;
-    const total = totalCards(deck);
-    const need = players.length + 3;
+    const scenario = SCENARIO_BY_ID[pub.scenario];
+    const least = scenario?.min ?? MIN_PLAYERS;
     const left = cardsMissing(players.length, deck);
     put(this.at.count, html`${players.length}`);
     put(this.at.guests, html`${players.map((p, i) => html`<li class="${online[p.id] ? '' : 'away'}"><span class="bust">${raw(villager(i, online[p.id] ? 'open' : 'closed'))}</span>
       <span class="guest-name">${p.name}${p.id === this.me ? html` <small>toi</small>` : ''}${p.id === pub.host ? html` <small>crée la partie</small>` : ''}${p.bot ? html` <small class="bot-tag">${ICON.bot} joueur simulé</small>` : ''}${online[p.id] ? '' : html` <small>hors ligne</small>`}</span><span class="ear" data-mic="${p.id}" role="img" hidden></span>
       ${host && p.id !== this.me ? html`<button class="icon-btn small" data-act="kick" data-id="${p.id}" aria-label="Retirer ${p.name}">${ICON.close}</button>` : ''}</li>`)}
-      ${players.length < 3 ? html`<li class="empty">${plural(3 - players.length, 'joueur')} de plus pour commencer</li>` : ''}`);
+      ${players.length < least ? html`<li class="empty">${plural(least - players.length, 'joueur')} de plus pour commencer</li>` : ''}`);
     put(this.at.bots, html`${host && players.length < MAX_PLAYERS ? html`<button class="btn line ghost" data-act="bot">${ICON.plus} Ajouter un joueur simulé</button>` : ''}
       ${host || players.some((p) => p.bot) ? html`<p class="muted">Les joueurs simulés jouent leur rôle, bluffent dans le chat et votent. Ils comprennent les phrases toutes prêtes du chat, mais ni vos paroles, ni vos autres messages.</p>` : ''}`);
 
-    const gap = left > 0 ? `Encore ${plural(left, 'carte')} à choisir` : left < 0 ? `${plural(-left, 'carte')} en trop` : 'Paquet complet';
-    put(this.at.deck, html`<div class="row"><h2>Le paquet</h2><span class="state ${left ? '' : 'ok'}">${gap}</span></div>
-      <p class="muted">${total} sur ${need} : une carte par joueur, et trois au milieu de la table.</p>
-      ${total ? html`<ul class="deck">${Object.entries(deck).map(([id, n]) => html`<li><button class="deck-card" data-act="role" data-id="${id}" aria-label="${ROLE_BY_ID[id].name}">${face('deck', id)}${n > 1 ? html`<b class="times">×${n}</b>` : ''}</button>
-        ${host ? html`<button class="icon-btn small" data-act="less" data-id="${id}" aria-label="Retirer une carte ${ROLE_BY_ID[id].name}">−</button>` : ''}</li>`)}</ul>` : ''}
-      ${host ? html`${!total ? html`<p>Choisis d’abord ${plural(left, 'carte')} : une pour toi et trois pour le milieu. Ensuite, tu en ajouteras une à chaque arrivée.</p>` : ''}
-        <button class="btn line ${left > 0 ? 'primary' : 'ghost'}" data-act="pick">${ICON.plus} ${left > 0 ? 'Choisir les cartes' : 'Changer les cartes'}</button>` : ''}
-      ${host ? advice(deck).map((t) => html`<p class="notice">${t}</p>`) : ''}`);
+    put(this.at.deck, this._deck(pub, left));
     this._settings();
 
     if (host) {
       const gone = players.filter((p) => !online[p.id]).map((p) => p.name);
       const ready = gone.length ? `Hors ligne en ce moment : ${list(gone)}` : `${players.length} joueurs, tout est prêt`;
       put(this.at.bar, html`<button class="btn primary" data-act="launch" ${host.blocker ? raw('disabled') : ''}><span>Distribuer les cartes</span><small>${host.blocker || ready}</small></button>`);
-    } else put(this.at.bar, html`<p class="waiting-line">${!online[pub.host] ? 'Le créateur de la partie est déconnecté…' : players.length >= MAX_PLAYERS || !left ? 'Tout est prêt : le créateur va distribuer les cartes.' : 'Le créateur compose le paquet…'}</p>`);
+    } else {
+      put(this.at.bar, html`<p class="waiting-line">${!online[pub.host] ? 'Le créateur de la partie est déconnecté…' : players.length >= MAX_PLAYERS || !left ? 'Tout est prêt : le créateur va distribuer les cartes.'
+        : scenario && left < 0 ? `On attend encore ${plural(-left, 'joueur')}…` : 'Le créateur compose le paquet…'}</p>`);
+    }
     this._paintPicker();
   }
 }
