@@ -24,7 +24,7 @@ after(async () => {
 });
 
 // ---------- un téléphone ----------
-async function phone({ pace = 0.06, online = true, voice = false } = {}) {
+async function phone({ pace = 0.06, online = true } = {}) {
   const context = await browser.newContext({ viewport: { width: 390, height: 664 } });
   context.setDefaultTimeout(8000);
   await context.addInitScript((setup) => {
@@ -33,7 +33,7 @@ async function phone({ pace = 0.06, online = true, voice = false } = {}) {
     window.speechSynthesis.speak = (u) => { window.__said.push(u.text); setTimeout(() => u.onend?.(), 5); };
   }, online ? { ...ONLINE, pace, stun: [] } : null);
   const errors = [];
-  return { context, errors, page: await tab({ context, errors }, voice ? '?vocal' : '') };
+  return { context, errors, page: await tab({ context, errors }) };
 }
 
 async function tab({ context, errors }, hash = '') {
@@ -248,7 +248,7 @@ describe('partie en ligne', { concurrency: 3 }, () => {
   });
 
   it('fait entendre les joueurs entre eux, même la nuit', { timeout: 90000 }, async () => {
-    const players = await table(['Antoine', 'Léa', 'Karim'], ['loupgarou', 'voyante', 'voleur', 'villageois', 'villageois', 'villageois'], { pace: 0.3, voice: true });
+    const players = await table(['Antoine', 'Léa', 'Karim'], ['loupgarou', 'voyante', 'voleur', 'villageois', 'villageois', 'villageois'], { pace: 0.3 });
     const [host, lea, karim] = players;
     const loud = (page, n) => page.waitForFunction((k) => { // combien de joueurs on a entendus, chacun à son tour
       const ears = [...document.querySelectorAll('.ear.loud:not([hidden])')].map((el) => el.dataset.mic);
