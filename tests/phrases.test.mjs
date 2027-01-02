@@ -160,6 +160,42 @@ test('une annonce leur sert : on la croit ou non, on y réagit, et la dernière 
   assert.ok(replies >= 25, `${replies} réponses`);
 });
 
+test('celui dont on a donné ou échangé la carte réagit, et un Loup-Garou redevenu innocent avoue', () => {
+  const deck = { loupgarou: 2, sorciere: 1, gremlin: 1, voyante: 1, chasseur: 1, villageois: 2 };
+  const seen = { avoue: 0, doute: 0, averti: 0, autre: 0 };
+  for (let seed = 1; seen.avoue + seen.doute < 12 || seen.averti < 4 || seen.autre < 10; seed++) {
+    const party = new Party({ n: 5, deck, people: [0], seed }).to('day');
+    const { g } = party;
+    const moved = g.facts[0].find((f) => (f.k === 'give' && f.seat !== 0) || f.k === 'swap');
+    if (!moved) continue;
+    party.listen();
+    const s = moved.seat ?? moved.a;
+    const got = moved.k === 'give' ? g.facts[0].find((f) => f.k === 'center').role : g.first[moved.b];
+    party.say(0, hints(g, 0).carte);
+    const answer = party.listen().find((m) => m.seat === s);
+    assert.ok(answer, `partie ${seed}`);
+    const wolf = g.first[s] === 'loupgarou';
+    if (wolf && got !== 'loupgarou') seen[g.bots.claims.find((c) => c.seat === s).role === 'loupgarou' ? 'avoue' : 'doute']++;
+    else if (!wolf && got === 'loupgarou' && moved.k === 'give') seen.averti++;
+    else seen.autre++;
+  }
+  assert.ok(seen.avoue > seen.doute, JSON.stringify(seen));
+});
+
+test('chaque phrase reçoit une réponse, même avec deux joueurs simulés', () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const party = new Party({ n: 3, people: [0], seed }).to('day');
+    const { g, rng } = party;
+    if (g.art.includes('silence')) continue; // qui porte le Masque du Silence ne dit rien
+    party.listen();
+    for (let i = 0; i < 4; i++) {
+      const phrase = anything(publicView(g), 0, rng);
+      assert.ok(party.say(0, phrase));
+      assert.ok(party.listen().length, JSON.stringify(phrase));
+    }
+  }
+});
+
 test('dire la vérité change leur vote : une vraie Voyante fait tomber un Loup-Garou', () => {
   const votes = { quiet: 0, told: 0 };
   let voters = 0;

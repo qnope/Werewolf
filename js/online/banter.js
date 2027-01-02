@@ -96,10 +96,11 @@ export function denyLine({ role, by, moved }, N, pick) {
     : [`C’est faux ! J’ai reçu la carte ${card}.`, `${N(by)} se trompe, ou ment. Ma carte, c’est ${card}.`, `Pourquoi moi ? Je l’ai dit : ${card}.`]);
 }
 
-/** Avoue une carte de monstre, une fois qu'on ne l'a plus. to : qui l'a maintenant ; by : qui a fait l'échange ; mates : ses anciens complices. */
-export function confessLine({ role, by, to, mates }, N, pick) {
+/** Avoue une carte de monstre, une fois qu'on ne l'a plus. to : qui l'a maintenant, ou got : ce qu'on a reçu à la place ; by : qui a fait l'échange ; mates : ses anciens complices. */
+export function confessLine({ role, by, to, got, mates }, N, pick) {
   const card = R(role);
   const more = mates.length ? ` Méfiez-vous aussi ${of(...mates.map(N))}.` : '';
+  if (got) return pick([`Bon, j’avoue : j’avais la carte ${card}. Mais ${N(by)} m’a donné ${R(got)}, et je joue avec vous !${more}`, `D’accord, ma carte était ${card}. Mais avec ${R(got)} à la place, je change de camp !${more}`]);
   return pick(by === to ? [`Bon, j’avoue : j’avais la carte ${card}. Mais ${N(to)} me l’a prise cette nuit !${more}`, `D’accord, ma carte était ${card}. Sauf que maintenant, c’est ${N(to)} qui l’a !${more}`]
     : [`Bon, j’avoue : j’avais la carte ${card}. Mais depuis l’échange ${of(N(by))}, c’est ${N(to)} qui l’a !${more}`]);
 }
@@ -112,12 +113,14 @@ export const turnLine = (pick) => pick(['Je change d’avis.', 'Tout bien réfl�
 
 /**
  * Répond à ce que vient de dire un vrai joueur, by. view : 'believe' ou 'doubt' pour une annonce, 'same' ou 'other' pour un vote contre seat,
- * 'danger' s'il ne voit aucun monstre, 'confirm' s'il a dit juste sur la carte de qui parle, 'thanks' s'il a pris sa défense.
+ * 'danger' s'il ne voit aucun monstre, 'noted' s'il donne un détail de plus, 'thanks' s'il a pris la défense de qui parle.
+ * Ou sur la carte de qui parle, role : 'confirm' s'il l'a nommée, 'moved' s'il l'a échangée avec seat, 'gift' s'il l'a remplacée par got,
+ * 'regift' si c'est la même carte, 'twice' si elle est unique.
  */
-export function viewLine({ view, by, seat, role }, N, pick) {
+export function viewLine({ view, by, seat, role, got }, N, pick) {
   const Y = N(by);
   const X = seat == null ? '' : N(seat);
-  const card = role && R(role);
+  const [card, gift] = [role, got].map((id) => (id ? R(id) : ''));
   return pick({
     believe: [`Je te crois, ${Y}.`, `Ce que dit ${Y} se tient.`, `${Y} m’a l’air de dire vrai.`],
     doubt: [`${Y}, j’ai du mal à te croire.`, `Je ne sais pas encore s’il faut croire ${Y}.`, `Ton histoire me laisse des doutes, ${Y}.`],
@@ -125,6 +128,11 @@ export function viewLine({ view, by, seat, role }, N, pick) {
     other: [`${X} ? Ce n’est pas mon avis.`, `Je ne te suis pas, ${Y} : pour moi, ce n’est pas ${X}.`, `Contre ${X} ? Je voterai autrement.`],
     danger: ['Aucun monstre ? Je n’y crois pas.', 'Il y a forcément un monstre parmi nous.', 'Voter à gauche ? C’est ce que proposerait un monstre.'],
     confirm: [`${Y} dit vrai : j’ai reçu la carte ${card}.`, `C’est exact, ma carte, c’est ${card}.`, `Je confirme : ${card}. Vous pouvez croire ${Y}.`],
+    moved: [`Si ${Y} dit vrai, j’ai maintenant la carte ${of(X)}. J’avais reçu ${card}.`, `Alors ma carte est chez ${X}, maintenant. C’était ${card}.`],
+    gift: [`Merci du cadeau, ${Y} ! J’avais reçu ${card}.`, `Si ${Y} dit vrai, j’ai maintenant la carte ${gift}. J’avais reçu ${card}.`],
+    regift: [`Ça ne change rien pour moi, ${Y} : j’avais déjà reçu ${card}.`],
+    twice: [`Impossible, ${Y} : la carte ${card}, c’est moi qui l’ai reçue !`, `La carte ${card} au milieu ? Elle est devant moi depuis le début, ${Y}.`],
+    noted: [`C’est noté, ${Y}.`, `Bon à savoir, ${Y}.`, `Merci de le dire, ${Y}.`],
     thanks: [`Merci, ${Y}.`, `Merci ${Y}, ça fait du bien à entendre.`, `Enfin quelqu’un qui m’écoute ! Merci, ${Y}.`],
   }[view]);
 }

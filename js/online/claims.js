@@ -121,15 +121,19 @@ function bluff(v, camp, rng) {
   return { seat: me, role, facts: sure(tale?.() || []).map((f) => ({ step: stepOf(role), ...f })) };
 }
 
+/** La carte que l'on dit avoir donnée à ce joueur, s'il y en a une. */
+export const giftTo = (seat, facts) => (facts.some((f) => f.k === 'give' && f.seat === seat) ? facts.findLast((f) => f.k === 'center')?.role : undefined);
+
 /** Ce fait désigne un ennemi du Village. */
-export const accuses = (f) => (f.k === 'seat' && campOf(f.role) !== 'village') || (f.k === 'mate' && !['Franc-maçon', 'La Chose', 'Pouce levé'].includes(f.tag));
+const accuses = (f) => (f.k === 'seat' && campOf(f.role) !== 'village') || (f.k === 'mate' && !['Franc-maçon', 'La Chose', 'Pouce levé'].includes(f.tag));
+/** Cette annonce dit que ce joueur est un ennemi du Village (blames), ou qu'on a fait de lui un ennemi en remplaçant sa carte (spoils). */
+export const blames = (claim, seat) => claim.facts.some((f) => f.seat === seat && accuses(f));
+export const spoils = (claim, seat) => { const role = giftTo(seat, claim.facts); return !!role && campOf(role) !== 'village'; };
 
 /** Ce qui désigne un joueur aux yeux de tous : { why, by, other, role }. */
 export function reason({ me, claims, pub: { deck } }, seat) {
-  const caught = (c) => c?.facts.some((f) => f.seat === seat && accuses(f));
-  if (caught(claims.find((c) => c.seat === me))) return { why: 'saw' };
-  const witness = claims.find((c) => c.seat !== seat && caught(c));
-  if (witness) return { why: 'trust', by: witness.seat };
+  const witnesses = claims.filter((c) => c.seat !== seat && (blames(c, seat) || spoils(c, seat)));
+  if (witnesses.length) return witnesses.some((c) => c.seat === me) ? { why: 'saw' } : { why: 'trust', by: witnesses[0].seat };
   const said = claims.find((c) => c.seat === seat);
   if (said && !said.role) return { why: 'hush' };
   const same = claims.filter((c) => said && c !== said && c.role === said.role);

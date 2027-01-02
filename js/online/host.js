@@ -192,7 +192,7 @@ export class Host {
     const { room, g } = this;
     const table = g ? publicView(g) : { v: 1, phase: 'lobby', round: room.round, players: this.players, deck: room.deck, settings: room.settings };
     const views = { secret: { room, g }, public: { host: this.net.uid, chat: room.chat.list, ...table } };
-    const chatty = g?.bots && (g.phase === 'day' || g.phase === 'vote'); // des joueurs simulés écoutent
+    const chatty = g?.bots && g.phase === 'day'; // des joueurs simulés écoutent
     g?.players.forEach(({ id, bot }, s) => { if (!bot) views[`private/${id}`] = { ...privateView(g, s), ...(chatty && { phrases: hints(g, s) }) }; });
     const patch = { ...extra };
     for (const [path, view] of Object.entries(views)) {

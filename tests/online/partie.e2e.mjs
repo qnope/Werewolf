@@ -129,6 +129,15 @@ const write = async ({ page }, text) => {
 const messages = (page) => page.$$eval('.chat-log li:not(.waiting) p', (els) => els.map((el) => el.textContent.replaceAll('\u00a0', ' '))); // l'affichage pose des espaces insécables
 const hears = (page, n) => page.waitForFunction((count) => document.querySelectorAll('.chat-log li:not(.waiting):not(.chat-empty)').length === count, n);
 
+/** Dit une phrase toute prête, après avoir rempli ses trous, dans l'ordre : [trou, ce qu'on y choisit]. */
+const tell = async ({ page }, k, ...holes) => {
+  await page.click(`.says [data-k="${k}"]`);
+  for (const [at, label] of holes) await page.selectOption(`.says [data-at="${at}"]`, { label });
+  await page.click('.says [data-act="tell"]');
+};
+/** Attend que quelqu'un prenne la parole après mon premier message. */
+const replies = (page, name) => page.waitForSelector(`.chat-log .mine:not(.waiting) ~ li b:text-is("${name}")`);
+
 // ---------- les parties ----------
 describe('partie en ligne', { concurrency: 3 }, () => {
   it('se joue à cinq, du code au dénouement, puis se rejoue', { timeout: 90000 }, async () => {
@@ -258,8 +267,15 @@ describe('partie en ligne', { concurrency: 3 }, () => {
     await page.waitForFunction((n) => new Set([...document.querySelectorAll('.chat-log li b')].map((el) => el.textContent)).size === n, 3);
     const talkers = await page.$$eval('.chat-log li b', (els) => [...new Set(els.map((el) => el.textContent))]);
     assert.deepEqual(talkers.sort(), names.slice(1).sort());
-    await write(alone, 'Et moi, je suis Voyante');
-    await page.waitForSelector('.chat-log .mine:not(.waiting)');
+
+    // On leur répond avec une phrase à trous : sa carte, puis ce qu'on a fait de sa nuit. Celui dont elle parle réagit.
+    await tell(alone, 'carte', ['role', 'la Voyante'], [0, names[1]], [1, 'un Loup-Garou']);
+    await replies(page, names[1]);
+    const said = (await messages(page)).filter((text) => /^Je suis la Voyante et j’ai regardé la carte (de |d’)/.test(text));
+    assert.equal(said.length, 1);
+    assert.ok(said[0].endsWith(`${names[1]} : c’est un Loup-Garou.`), said[0]);
+    await write(alone, 'Vous me croyez ?'); // le chat libre reste là, pour les vrais joueurs
+    await page.waitForSelector('.chat-log .mine:not(.waiting):has-text("Vous me croyez")');
     await page.click('.chat-sheet [data-act="close"]');
 
     // Ils votent d'eux-mêmes : la partie se termine, et ils restent à table pour la manche suivante.
@@ -296,6 +312,7 @@ describe('partie en ligne', { concurrency: 3 }, () => {
     await host.page.click('[data-act="pick"]');
     for (const id of ['loupgarou', 'vampire', 'voyante', 'gremlin', 'chasseur', 'villageois']) await add(host.page, id);
     await host.page.waitForSelector('.picker', { state: 'detached' });
+    const bot = await lea.page.$eval('.guests li:has(.bot-tag) .guest-name', (el) => el.firstChild.textContent.trim());
     await host.page.click('[data-act="launch"]');
     const players = [host, lea];
     await Promise.all(players.map(peek));
@@ -303,6 +320,14 @@ describe('partie en ligne', { concurrency: 3 }, () => {
     await Promise.all(players.map((p) => phase(p.page, 'day')));
     assert.equal((await lea.page.$$('.chair .sim')).length, 1);
     await lea.page.waitForSelector('.chat-new'); // ce que dit le joueur simulé arrive sur tous les téléphones
+
+    // Léa l'interroge depuis son téléphone : il lui répond, et tout le monde lit l'échange.
+    await lea.page.click('.chat-bar');
+    await tell(lea, 'demande', [0, bot]);
+    await replies(lea.page, bot);
+    await host.page.click('.chat-bar');
+    await host.page.waitForSelector(`.chat-log li:has-text("${bot}, quelle est ta carte") ~ li b:text-is("${bot}")`);
+    await host.page.click('.chat-sheet [data-act="close"]');
     await host.page.click('[data-act="vote"]');
     const ends = await Promise.all(players.map(verdict));
     assert.deepEqual(ends[1], ends[0]);
