@@ -187,8 +187,8 @@ test('bataille épique : le carnet explique les morts, et le tir du Chasseur res
   assert.match(end.cast, /En mourant, tire sur Camille/);
   assert.deepEqual(end.vote, [
     'Le vote élimine Ange (3 voix).',
-    'Camille et Noa sont à égalité à la deuxième place (1 voix chacun) : le vote les épargne.',
-    'Dans un dernier geste, Ange (Chasseur) emporte Camille.',
+    'Les trois camps sont à table, la deuxième place meurt donc aussi : Camille et Noa (1 voix chacun).',
+    'Dans un dernier geste, Ange (Chasseur) tire sur Camille, que le vote éliminait déjà.',
   ]);
   await page.close();
 });

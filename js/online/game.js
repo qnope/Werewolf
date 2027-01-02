@@ -319,11 +319,9 @@ export class Game {
     if (!r.deaths.length) return ['Personne n’est éliminé.'];
     const max = Math.max(...r.counts);
     const voted = r.deaths.filter((d) => d.why === 'vote').map((d) => d.seat);
-    const second = voted.find((s) => r.counts[s] < max); // bataille épique seulement
-    const spared = r.spared || [];
+    const second = voted.filter((s) => r.counts[s] < max); // bataille épique seulement
     const lines = voted.filter((s) => r.counts[s] === max).map((s) => `Le vote élimine ${nameOf(s)} (${max} voix).`);
-    if (second != null) lines.push(`Les trois camps sont à table, la deuxième place meurt donc aussi : ${nameOf(second)} (${r.counts[second]} voix).`);
-    if (spared.length) lines.push(`${list(spared.map(nameOf))} sont à égalité à la deuxième place (${r.counts[spared[0]]} voix chacun) : le vote les épargne.`);
+    if (second.length) lines.push(`Les trois camps sont à table, la deuxième place meurt donc aussi : ${list(second.map(nameOf))} (${r.counts[second[0]]} voix${second.length > 1 ? ' chacun' : ''}).`);
     for (const d of r.deaths) {
       if (d.why === 'chasseur') lines.push(`Dans un dernier geste, ${nameOf(d.by)} (Chasseur) emporte ${nameOf(d.seat)}.`);
       if (d.why === 'amour') lines.push(`${nameOf(d.seat)} ne survit pas à ${nameOf(d.by)} : les marques d’Amour les liaient.`);

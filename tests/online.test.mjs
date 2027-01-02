@@ -450,7 +450,7 @@ test('vote : une voix chacun, personne ne meurt ; égalité, tous les ex æquo m
   assert.deepEqual(wrong.winners, ['nobody']);
 });
 
-test('bataille épique : la deuxième place meurt aussi, sauf égalité, et le tir du Chasseur se sait toujours', () => {
+test('bataille épique : la deuxième place meurt aussi, ex æquo compris, et le tir du Chasseur se sait toujours', () => {
   const table = ['chasseur', 'vampire', 'loupgarou', 'villageois', 'voyante', 'voleur', 'tanneur', 'insomniaque'];
   const play = (votes) => {
     const g = to(deal(table), 'vampires');
@@ -461,15 +461,14 @@ test('bataille épique : la deuxième place meurt aussi, sauf égalité, et le t
   };
   const tie = play([1, 0, 0, 0, 0, 0, 3, 2]);
   assert.deepEqual(tie.counts, [5, 1, 1, 1, 0, 0, 0, 0]);
-  assert.deepEqual(tie.deaths, [{ seat: 0, why: 'vote' }, { seat: 1, why: 'chasseur', by: 0 }], 'les ex æquo de la deuxième place survivent, sauf au Chasseur');
-  assert.deepEqual([tie.shots, tie.spared], [[{ by: 0, seat: 1 }], [1, 2, 3]]);
-  assert.deepEqual(tie.winners, ['wolves'], 'un Vampire est mort, aucun Loup-Garou');
+  assert.deepEqual(tie.deaths.map((d) => [d.seat, d.why]), [[0, 'vote'], [1, 'vote'], [2, 'vote'], [3, 'vote']], 'le plus désigné, et tous les ex æquo de la deuxième place');
+  assert.deepEqual(tie.shots, [{ by: 0, seat: 1 }], 'le tir se sait même sur quelqu’un que le vote éliminait');
+  assert.deepEqual(tie.winners, ['village'], 'un Loup-Garou et un Vampire sont morts');
   const two = play([1, 0, 0, 0, 0, 1, 1, 2]);
   assert.deepEqual(two.counts, [4, 3, 1, 0, 0, 0, 0, 0]);
   assert.deepEqual(two.deaths, [{ seat: 0, why: 'vote' }, { seat: 1, why: 'vote' }]);
-  assert.deepEqual([two.shots, two.spared], [[{ by: 0, seat: 1 }], []], 'le tir se sait même sur quelqu’un que le vote éliminait');
   const top = play([1, 0, 0, 0, 1, 1, 2, 3]);
-  assert.deepEqual([dead(top), top.spared], [[0, 1], []], 'égalité en tête : tous les ex æquo meurent, et eux seuls');
+  assert.deepEqual(dead(top), [0, 1], 'égalité en tête : tous les ex æquo meurent, et eux seuls');
 
   const classic = to(deal(['chasseur', 'loupgarou', 'villageois', 'villageois']), 'vote');
   assert.doesNotMatch(prompt(classic, 2).text, /deux plus désignés/);
@@ -525,7 +524,7 @@ test('bataille épique : les deux plus désignés meurent, et le Village doit tu
   const tieFirst = play([1, 0, 1, 0, 2, 3]);
   assert.deepEqual(dead(tieFirst), [0, 1], 'égalité en tête : seulement les ex æquo');
   const tieSecond = play([1, 0, 0, 0, 2, 0]);
-  assert.deepEqual(dead(tieSecond), [0], 'égalité au deuxième rang : elle ne tue personne');
+  assert.deepEqual(dead(tieSecond), [0, 1, 2], 'égalité au deuxième rang : tous meurent');
 });
 
 test('bataille épique sans Village à table : un seul mort, et chacun chasse l’autre', () => {

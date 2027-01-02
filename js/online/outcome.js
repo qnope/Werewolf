@@ -37,17 +37,13 @@ function deaths(g, who, threeTeams) {
   const counts = seats(g).map((s) => g.votes.filter((v) => v === s).length);
   const max = Math.max(...counts);
   const dead = new Map();
-  let spared = []; // ex æquo à la deuxième place d'une bataille épique
   const shots = []; // tirs des Chasseurs morts, même sur quelqu'un qui mourait déjà
   if (max >= 2) { // une voix chacun : personne ne meurt
     const top = seats(g).filter((s) => counts[s] === max);
     top.forEach((s) => dead.set(s, { seat: s, why: 'vote' }));
-    if (threeTeams && top.length === 1) { // bataille épique : le deuxième plus désigné meurt aussi, même avec une seule voix
+    if (threeTeams && top.length === 1) { // bataille épique : le deuxième plus désigné meurt aussi, même avec une seule voix, et tous ses ex æquo avec lui
       const second = Math.max(...counts.filter((_, s) => s !== top[0]));
-      const next = seats(g).filter((s) => s !== top[0] && counts[s] === second);
-      // Règle de la maison : une égalité à la deuxième place ne tue personne (la règle officielle élimine tous les ex æquo).
-      if (second > 0 && next.length === 1) dead.set(next[0], { seat: next[0], why: 'vote' });
-      else if (second > 0) spared = next;
+      if (second > 0) seats(g).filter((s) => s !== top[0] && counts[s] === second).forEach((s) => dead.set(s, { seat: s, why: 'vote' }));
     }
   }
   const lovers = seats(g).filter((s) => g.marks?.[s] === 'amour');
@@ -61,7 +57,7 @@ function deaths(g, who, threeTeams) {
       if (!dead.has(partner)) dead.set(partner, { seat: partner, why: 'amour', by: s });
     }
   }
-  return { counts, dead, shots, spared };
+  return { counts, dead, shots };
 }
 
 function winningTeams(g, who, dead) {
@@ -99,7 +95,7 @@ function winningTeams(g, who, dead) {
 export function outcome(g) {
   const who = identities(g);
   const threeTeams = who.some((f) => f.wolf) && who.some((f) => f.vampire) && who.some((f) => f.team === 'village');
-  const { counts, dead, shots, spared } = deaths(g, who, threeTeams);
+  const { counts, dead, shots } = deaths(g, who, threeTeams);
   const { epic, winners } = winningTeams(g, who, dead);
 
   const players = who.map((f, s) => {
@@ -123,7 +119,7 @@ export function outcome(g) {
     };
   });
   return {
-    votes: [...g.votes], counts, deaths: [...dead.values()], shots, spared, epic, winners, players,
+    votes: [...g.votes], counts, deaths: [...dead.values()], shots, epic, winners, players,
     center: g.center.map((c) => g.cards[c].role),
   };
 }
