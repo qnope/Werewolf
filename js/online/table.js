@@ -125,7 +125,7 @@ export class Table {
   }
 
   /**
-   * view : { mood, seats: [...], center: [...], arrows: [[de, vers]] }
+   * view : { mood, seats: [...], center: [...], arrows: [[de, vers, 'shot' pour un tir de Chasseur]] }
    * siège : { face, eyes, tag, badge: 'check' | 'skull', away, can, on, mark: id | 'hidden', art: bool, dim }
    * milieu : { face, can, on }
    */
@@ -182,15 +182,16 @@ export class Table {
     const { clientWidth: w, clientHeight: h } = this.el;
     const u = parseFloat(this.el.style.getPropertyValue('--u'));
     svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
-    svg.innerHTML = '<defs><marker id="tb-tip" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0l10 5-10 5 2.500-5z" fill="#ffdf8a"/></marker></defs>'
-      + this.arrows.map(([from, to], i) => {
+    const tip = (id) => `<marker id="${id}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0l10 5-10 5 2.500-5z"/></marker>`;
+    svg.innerHTML = `<defs>${tip('tb-tip')}${tip('tb-shot')}</defs>`
+      + this.arrows.map(([from, to, kind], i) => {
         const [x1, y1] = this.points[from];
         const [x2, y2] = this.points[to];
         const d = Math.hypot(x2 - x1, y2 - y1) || 1;
         const [ux, uy] = [(x2 - x1) / d, (y2 - y1) / d];
         const [sx, sy, ex, ey] = [x1 + ux * 25 * u, y1 + uy * 25 * u, x2 - ux * 29 * u, y2 - uy * 29 * u];
         const bend = Math.min(26, d * 0.12); // légère courbe : deux votes croisés ne se superposent pas
-        return `<path pathLength="1" style="animation-delay:${i * 90}ms" d="M${sx.toFixed(1)} ${sy.toFixed(1)}Q${((sx + ex) / 2 - uy * bend).toFixed(1)} ${((sy + ey) / 2 + ux * bend).toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}" marker-end="url(#tb-tip)"/>`;
+        return `<path class="${kind || ''}" pathLength="1" style="animation-delay:${i * 90}ms" d="M${sx.toFixed(1)} ${sy.toFixed(1)}Q${((sx + ex) / 2 - uy * bend).toFixed(1)} ${((sy + ey) / 2 + ux * bend).toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}" marker-end="url(#${kind === 'shot' ? 'tb-shot' : 'tb-tip'})"/>`;
       }).join('');
   }
 }

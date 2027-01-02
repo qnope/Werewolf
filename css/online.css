@@ -180,7 +180,9 @@ dialog.sheet:focus-visible { outline: none; }
 
 .arrows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 6; overflow: visible; }
 .arrows path { fill: none; stroke: #ffdf8a; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1; animation: point .7s ease-out both; filter: drop-shadow(0 2px 4px #000c); }
+.arrows path.shot { stroke: #ff5f4e; stroke-width: 4; }
 .arrows marker path { animation: none; stroke: none; fill: #ffdf8a; filter: none; }
+.arrows #tb-shot path { fill: #ff5f4e; }
 @keyframes point { from { stroke-dashoffset: 1; opacity: 0; } 20% { opacity: 1; } to { stroke-dashoffset: 0; } }
 
 .veil { position: absolute; inset: -6px; z-index: 8; border-radius: 24px; pointer-events: none; opacity: 0; transition: opacity .6s; background: repeating-linear-gradient(96deg, #3b1420 0 18px, #4d1a2a 18px 34px, #2e0f19 34px 46px); box-shadow: inset 0 0 60px #000c; }

@@ -450,6 +450,35 @@ test('vote : une voix chacun, personne ne meurt ; égalité, tous les ex æquo m
   assert.deepEqual(wrong.winners, ['nobody']);
 });
 
+test('bataille épique : la deuxième place meurt aussi, ex æquo compris, et le tir du Chasseur se sait toujours', () => {
+  const table = ['chasseur', 'vampire', 'loupgarou', 'villageois', 'voyante', 'voleur', 'tanneur', 'insomniaque'];
+  const play = (votes) => {
+    const g = to(deal(table), 'vampires');
+    pick(g, 1, [7]);
+    to(g, 'vote');
+    assert.match(prompt(g, 3).text, /les deux plus désignés meurent/);
+    return vote(g, votes);
+  };
+  const tie = play([1, 0, 0, 0, 0, 0, 3, 2]);
+  assert.deepEqual(tie.counts, [5, 1, 1, 1, 0, 0, 0, 0]);
+  assert.deepEqual(tie.deaths.map((d) => [d.seat, d.why]), [[0, 'vote'], [1, 'vote'], [2, 'vote'], [3, 'vote']], 'le plus désigné, et tous les ex æquo de la deuxième place');
+  assert.deepEqual(tie.shots, [{ by: 0, seat: 1 }], 'le tir se sait même sur quelqu’un que le vote éliminait');
+  assert.deepEqual(tie.winners, ['village'], 'un Loup-Garou et un Vampire sont morts');
+  const two = play([1, 0, 0, 0, 0, 1, 1, 2]);
+  assert.deepEqual(two.counts, [4, 3, 1, 0, 0, 0, 0, 0]);
+  assert.deepEqual(two.deaths, [{ seat: 0, why: 'vote' }, { seat: 1, why: 'vote' }]);
+  const top = play([1, 0, 0, 0, 1, 1, 2, 3]);
+  assert.deepEqual(dead(top), [0, 1], 'égalité en tête : tous les ex æquo meurent, et eux seuls');
+
+  const classic = to(deal(['chasseur', 'loupgarou', 'villageois', 'villageois']), 'vote');
+  assert.doesNotMatch(prompt(classic, 2).text, /deux plus désignés/);
+  const only = vote(classic, [1, 0, 0, 2]);
+  assert.deepEqual(only.deaths, [{ seat: 0, why: 'vote' }, { seat: 1, why: 'chasseur', by: 0 }], 'sans les trois camps, une seule place');
+  assert.deepEqual(only.shots, [{ by: 0, seat: 1 }]);
+  assert.deepEqual(vote(deal(['chasseur', 'loupgarou', 'villageois', 'villageois']), [null, 0, 0, 2]).shots, [{ by: 0, seat: null }], 'il n’avait désigné personne');
+  assert.deepEqual(vote(deal(['chasseur', 'loupgarou', 'villageois', 'villageois']), [1, 2, 1, 1]).shots, [], 'un Chasseur vivant ne tire pas');
+});
+
 test('on ne vote ni pour soi, ni hors de la table, et le vote reste secret', () => {
   const g = to(deal(['loupgarou', 'villageois', 'villageois']), 'vote');
   const key = prompt(g, 0).key;
