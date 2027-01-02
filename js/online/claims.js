@@ -89,7 +89,7 @@ function bluff(v, camp, rng) {
 
   // Facilité à tenir chaque rôle. Les absents laissent toujours une trace, que la table pourrait vérifier.
   const ease = {
-    villageois: 3, chasseur: 2, insomniaque: 2, voyante: 2, pretre: 2, voleur: open.length ? 2 : 1, comploteuse: 1.5,
+    villageois: 3, chasseur: 2, gardeducorps: 2, insomniaque: 2, voyante: 2, pretre: 2, voleur: open.length ? 2 : 1, comploteuse: 1.5,
     trappeur: 1, sorciere: 1, gremlin: 1, copycat: 1, chasseurfantomes: 1, diseuse: Math.min(1, thumbs.length),
     francmacon: open.some((c) => c.role === 'francmacon') ? 0 : 1, divinateur: frame ? 1 : 0.5, conservateur: pub.arts.length ? 0 : 0.5,
   };

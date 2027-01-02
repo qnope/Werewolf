@@ -17,13 +17,14 @@ const reformed = ({ f, N }) => [`Mais l’artefact posé dessus fait de moi un V
 const STORY = {
   villageois: () => ['J’ai dormi toute la nuit.', 'Je n’ai rien vu, rien entendu.', 'Rien à signaler.', 'Une nuit bien calme pour moi.'],
   chasseur: () => ['Si vous m’éliminez, j’emporte quelqu’un avec moi.', 'Visez quelqu’un d’autre, ou je ne tomberai pas sans compagnie.'],
+  gardeducorps: () => ['La personne que je pointerai au vote ne mourra pas.', 'Au vote, mon doigt protège : dites-moi qui le mérite.', 'J’ai dormi toute la nuit, mais au vote, je peux sauver quelqu’un.'],
   copycat: ({ f, tell }) => f('center').slice(0, 1).map((x) => `J’ai copié ${R(x.role)}, au milieu. ${tell(x.role) || ''}`),
   renfield: ({ f, N }) => (f('mate').length ? reformed({ f, N }) : ['Je n’ai trouvé aucun Vampire : je joue avec le Village.']),
   pestiferee: ({ f, N }) => f('gave').map((x) => `${N(x.seat)} porte la Peste : voter contre ce joueur fait perdre.`),
   cupidon: ({ f, N }) => (f('gave').length ? [`Mes flèches ont touché ${list(f('gave').map((x) => N(x.seat)))}.`] : []),
   comploteuse: ({ f, N }) => (f('gave').length ? [`J’ai donné la marque du Traître à ${N(f('gave')[0].seat)}.`] : ['Je n’ai trahi personne.']),
   pretre: ({ f, N, me }) => [...f('gave').filter((x) => x.seat !== me).map((x) => `J’ai purifié ma marque et celle ${of(N(x.seat))}.`), 'Je n’ai purifié que ma propre marque.'].slice(0, 1),
-  loupgarou: reformed, loupreveur: reformed, loupalpha: reformed, loupshaman: reformed, vampire: reformed, comte: reformed,
+  loupgarou: reformed, loupreveur: reformed, loupalpha: reformed, loupshaman: reformed, vampire: reformed, maitre: reformed, comte: reformed,
   tanneur: reformed, assassin: reformed,
   francmacon: ({ f, N }) => (f('mate').length ? [`L’autre Franc-maçon, c’est ${N(f('mate')[0].seat)}.`] : ['Aucun autre Franc-maçon n’a ouvert les yeux.']),
   chose: ({ f, N }) => f('tap').map((x) => `J’ai tapoté l’épaule ${of(N(x.seat))}.`),
@@ -84,6 +85,7 @@ export function callLine({ seat, why, by, other, role }, N, pick) {
     moved: [`Si ${Y} dit vrai, ${X} a maintenant la carte ${of(Z)}. Ça m’inquiète.`, `La carte ${of(Z)} est passée chez ${X}, et on ne sait pas ce que c’est. Je me méfie.`],
     mixed: [`Depuis mon échange, ${X} a la carte ${of(Z)}. Ça m’inquiète.`, `J’ai donné à ${X} la carte ${of(Z)}. Et si c’était une mauvaise carte ?`],
     join: [`Je suis l’avis ${of(Y)} : ${X}.`, `${X}, oui. Je vote comme ${Y}.`, `Moi aussi, je vote contre ${X}.`, `Pareil pour moi : ${X}.`],
+    guard: [`Votez contre ${X} ! Moi, je garde ma protection pour quelqu’un d’autre.`, `Il faut éliminer ${X}. Votez sans moi : mon doigt, lui, protège.`, `Pour moi, c’est ${X}. Mais si je pointe ${X}, je lui sauve la vie : à vous de voter.`],
     calm: ['Et s’il n’y avait aucun monstre parmi nous ? Votons chacun pour notre voisin de gauche, et personne ne mourra.', 'Je ne vois aucun monstre ici. Chacun vote pour son voisin de gauche, et on rentre tous dormir !'],
     agree: ['D’accord pour voter chacun pour notre voisin de gauche.', 'Aucun monstre ? Je le crois aussi. Je vote à gauche.', 'Va pour le voisin de gauche.'],
   }[why] || [`Je n’ai pas de preuve, mais je me méfie ${of(X)}.`, `Une intuition : ${X}.`, `Quelque chose me gêne chez ${X}. Je vote dans ce sens.`, `Je trouve ${X} un peu trop calme.`]);

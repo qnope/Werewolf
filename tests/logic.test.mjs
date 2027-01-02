@@ -52,6 +52,14 @@ test('le Comte réveille aussi les Vampires', () => {
   assert.deepEqual(stepIds({ comte: 1 }).slice(1, 4), ['vampires', 'comte', 'marques']);
 });
 
+test('le Maître se réveille avec les Vampires, sans étape à lui', () => {
+  assert.deepEqual(stepIds({ maitre: 1 }), ['ouverture', 'vampires', 'marques', 'reveil']);
+  assert.deepEqual(stepIds({ maitre: 1, vampire: 1, comte: 1 }), ['ouverture', 'vampires', 'comte', 'marques', 'reveil']);
+  assert.deepEqual(marksNeeded({ maitre: 1 }).map((m) => m.id), ['vampire', 'clarte']);
+  assert.equal(W.configFromSelection({ maitre: 1, voyante: 1 }).monsters, 'vampires');
+  assert.equal(W.configFromSelection({ maitre: 1, loupgarou: 1 }).mode, 'epic');
+});
+
 test('chaque rôle qui se réveille a son étape, sa voix et son illustration', () => {
   for (const r of ROLES) {
     assert.ok(roleArt(r.id).startsWith('<svg'), r.id);
@@ -127,6 +135,15 @@ test('les questions des rôles absents sont sautées', () => {
   assert.deepEqual(won(cfg, [Y, N, Y]), ['wolves']);
   assert.equal(W.view(run(cfg, [Y])).text, 'Au moins un Loup-Garou est mort ?');
   assert.equal(W.configFromSelection({}).hunter, true);
+});
+
+test('le Garde du corps et le Maître se rappellent au moment de compter les morts', () => {
+  const hint = (selection) => W.view(W.start(W.configFromSelection(selection))).hint;
+  assert.ok(!hint({ loupgarou: 1, voyante: 1 }));
+  assert.match(hint({ loupgarou: 1, gardeducorps: 1 }), /^Garde du corps : .* au moins deux voix\.$/);
+  assert.match(hint({ vampire: 1, maitre: 1 }), /^Maître : .* au moins deux voix\.$/);
+  const epic = W.configFromSelection({ loupgarou: 1, maitre: 1, gardeducorps: 1 });
+  assert.match(W.view(run(epic, [N, N, I])).hint, /Garde du corps.*Maître/);
 });
 
 test('vainqueur, bataille épique', () => {

@@ -70,7 +70,10 @@ function night(g, s, now, rng) {
 }
 
 // ---------- le vote ----------
-/** Contre qui voter, et à quel point on y croit : { seat, sure, calm, faith } ; faith[s] : les chances que l'annonce de s soit vraie. */
+/**
+ * Contre qui voter, et à quel point on y croit : { seat, sure, calm, faith, ward } ; faith[s] : les chances que l'annonce de s soit vraie,
+ * ward : qui pointer quand on est le Garde du corps, puisque son doigt protège.
+ */
 export function ballot(v, rng) {
   const { pub, me, facts, claims, asides, calls, trust, mark } = v;
   const mind = think(v, rng);
@@ -91,7 +94,11 @@ export function ballot(v, rng) {
   };
   const ranked = others(pub, me).map((seat) => ({ seat, sure: worth(seat), tie: rng() * 0.04 })).sort((a, b) => b.sure + b.tie - a.sure - a.tie);
   const calm = loyal && mind.calm * 0.8 > ranked[0].sure;
-  return { ...(calm ? { seat: leftOf(pub, me), sure: mind.calm } : ranked[0]), calm, faith: crowd.faith };
+  // Un des siens, surtout si la table le menace ; un adversaire si l'on porte la marque du Traître, pour que le sort tombe sur les siens.
+  const shelter = (s) => (mind.camps[s][camp] - 0.5) * (1 + Math.max(0, voices(s))) * (mark === 'traitre' ? -1 : 1);
+  const guard = !calm && selfRole({ ...v, mark: null }) === 'gardeducorps'; // une morsure change de camp, pas de pouvoir
+  const ward = guard ? others(pub, me).reduce((a, b) => (shelter(b) > shelter(a) ? b : a)) : undefined;
+  return { ...(calm ? { seat: leftOf(pub, me), sure: mind.calm } : ranked[0]), calm, faith: crowd.faith, ward };
 }
 
 // ---------- la conversation ----------
@@ -203,7 +210,8 @@ function accuse(g, s, rng, words, to) {
     const before = v.calls.filter((c) => c.by !== s && !c.back && (calm ? c.calm : c.seat === seat && !c.calm));
     let first = calm ? { why: before.length ? 'agree' : 'calm' } : reason(v, seat);
     if (!first.why && faith[seat] < 0.1 && v.claims.some((c) => c.seat === seat)) first = { why: 'false' };
-    const why = before.length && !calm && !['saw', 'false'].includes(first.why) && rng() < 0.6 ? { why: 'join', by: before.at(-1).by } : first;
+    const guard = !calm && v.claims.some((c) => c.seat === s && c.role === 'gardeducorps'); // vrai ou faux, il ne dira pas qu'il pointe un suspect
+    const why = guard ? { why: 'guard' } : before.length && !calm && !['saw', 'false'].includes(first.why) && rng() < 0.6 ? { why: 'join', by: before.at(-1).by } : first;
     const text = callLine({ seat, ...why }, ...words);
     const turn = last ? `${turnLine(words[1])} ${text}` : text;
     return { call: { by: s, seat, calm, moved: first.why === 'moved' || first.why === 'mixed' }, text: turn.length <= SAY_MAX ? turn : text };
@@ -272,7 +280,8 @@ function vote(g, now, rng) {
     if (now < bots.votes[s]) continue;
     delete bots.votes[s];
     const { key, modes: [mode] } = privateView(g, s).prompt;
-    moved = act(g, s, { type: 'pick', key, mode: mode.id, targets: [ballot(eyes(g, s), rng).seat] }, now, rng) || moved;
+    const { seat, ward = seat } = ballot(eyes(g, s), rng);
+    moved = act(g, s, { type: 'pick', key, mode: mode.id, targets: [ward] }, now, rng) || moved;
   }
   const left = Object.values(bots.votes);
   bots.at = left.length ? Math.min(...left) : null;

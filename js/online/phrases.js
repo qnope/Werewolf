@@ -11,12 +11,13 @@ import { of } from './banter.js';
 import { list } from './dom.js';
 
 const THE = {
-  copycat: 'le Copycat', vampire: 'un Vampire', comte: 'le Comte', renfield: 'Renfield', pestiferee: 'la Pestiférée', cupidon: 'Cupidon',
+  copycat: 'le Copycat', vampire: 'un Vampire', maitre: 'le Maître', comte: 'le Comte', renfield: 'Renfield', pestiferee: 'la Pestiférée', cupidon: 'Cupidon',
   comploteuse: 'la Comploteuse', pretre: 'le Prêtre', assassin: 'l’Assassin', loupgarou: 'un Loup-Garou', loupreveur: 'le Loup rêveur',
   loupalpha: 'le Loup alpha', loupshaman: 'le Loup shaman', francmacon: 'un Franc-maçon', chose: 'La Chose', voyante: 'la Voyante',
   chasseurfantomes: 'le Chasseur de fantômes', trappeur: 'le Trappeur', voleur: 'le Voleur', sorciere: 'la Sorcière',
   diseuse: 'la Diseuse de bonne aventure', gremlin: 'le Gremlin', insomniaque: 'l’Insomniaque', divinateur: 'le Divinateur',
-  conservateur: 'le Conservateur', villageois: 'un Villageois', chasseur: 'le Chasseur', tanneur: 'le Tanneur',
+  conservateur: 'le Conservateur', villageois: 'un Villageois', chasseur: 'le Chasseur', gardeducorps: 'le Garde du corps',
+  tanneur: 'le Tanneur',
 };
 const markOf = (id) => MARKS[id].name.replace(/^Marques/, 'une marque').replace(/^Marque/, 'la marque'); // « une marque d’Amour »
 
@@ -61,8 +62,9 @@ const asleep = [['j’ai dormi toute la nuit']];
 const pack = [['je n’ai vu aucun autre Loup-Garou'], ['ma meute, c’est {joueurs}', mate('$0', 'Loup-Garou')]];
 const clan = [['je n’ai vu aucun autre Vampire'], ['mon clan, c’est {joueurs}', mate('$0', 'Vampire')]];
 const TALES = {
-  villageois: asleep, loupreveur: asleep, loupgarou: pack, loupalpha: pack, loupshaman: pack, vampire: clan, comte: clan,
+  villageois: asleep, loupreveur: asleep, loupgarou: pack, loupalpha: pack, loupshaman: pack, vampire: clan, maitre: clan, comte: clan,
   chasseur: [['j’emporte quelqu’un avec moi si je meurs']],
+  gardeducorps: [['je protège la personne que je pointe au vote']],
   tanneur: [['je ne gagne que si je meurs']],
   renfield: [['je n’ai trouvé aucun Vampire'], ['les Vampires, c’est {joueurs}', mate('$0', 'Vampire')]],
   assassin: [['ma cible, c’est {joueur}', gave('$0', 'assassin')]],
@@ -138,8 +140,9 @@ function blank(at, { what, ask, many, say, label = say }, options, value, t) {
 function fill(text, { role, x = [] }, t) {
   const types = typesOf(text).map((type) => BLANKS[type].what);
   // On ne cite pas deux fois le même joueur, ni une carte plus souvent que le paquet n'en compte.
+  // La sienne non plus, sauf si le Loup alpha a pu l'envoyer au milieu de la table, où on l'aura revue.
   const free = (i) => (o) => {
-    const used = x.filter((_, j) => j !== i && types[j] === types[i]).concat(types[i] === 'Carte' ? role : []);
+    const used = x.filter((_, j) => j !== i && types[j] === types[i]).concat(types[i] === 'Carte' && !t.pub.deck.loupalpha ? role : []);
     return used.filter((y) => y === o).length < (types[i] === 'Carte' ? t.count[o] : 1);
   };
   return split(text).map((bit, i) => {
@@ -262,6 +265,6 @@ export function truths({ pub, me, card: role, art, facts }) {
   }).sort((a, b) => b.hits - a.hits).map(({ v, x }) => ({ ...phrase, v, x })).find((a) => read(a, pub, me));
   return {
     carte: found || { k: 'carte' },
-    ...(mark && { marque: { k: 'marque', x: [mark] } }), ...(thing != null && { chose: { k: 'chose', x: [thing] } }),
+    ...(BLANKS.mienne.from(t).includes(mark) && { marque: { k: 'marque', x: [mark] } }), ...(thing != null && { chose: { k: 'chose', x: [thing] } }),
   };
 }

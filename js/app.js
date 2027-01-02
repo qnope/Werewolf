@@ -86,7 +86,7 @@ const DEFAULT_COUNT = { loupgarou: 2, francmacon: 2 };
 
 /** Répliques du maître du jeu pour un rôle, avec les rôles actuellement choisis. */
 function gmLines(role) {
-  const steps = SCRIPT.filter((st) => st.role === role.id);
+  const steps = SCRIPT.filter((st) => st.role === role.id || st.also?.includes(role.id));
   const ctx = makeContext({ ...S.selection, [role.id]: Math.max(1, S.selection[role.id] || 0) });
   return steps.flatMap((st) => st.lines(ctx).filter((l) => l.text));
 }
