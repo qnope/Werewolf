@@ -25,6 +25,8 @@ export const ROLES = [
     desc: 'Regarde une carte du milieu et incarne ce personnage.' },
   { id: 'vampire', name: 'Vampire', team: 'vampires', phase: 'dusk', order: '-6', max: 3, marks: ['vampire'],
     desc: 'Donne la marque du Vampire à un joueur non Vampire.' },
+  { id: 'maitre', name: 'Maître', team: 'vampires', phase: 'dusk', order: '-6', max: 1, marks: ['vampire'],
+    desc: 'Vampire qui ne peut pas mourir si un autre Vampire le pointe au vote.' },
   { id: 'comte', name: 'Comte', team: 'vampires', phase: 'dusk', order: '-6B', max: 1, marks: ['vampire', 'peur'],
     desc: 'Vampire qui donne aussi la marque de Peur.' },
   { id: 'renfield', name: 'Renfield', team: 'vampires', phase: 'dusk', order: '-6C', max: 1, marks: ['chauvesouris'],
@@ -77,6 +79,8 @@ export const ROLES = [
     desc: 'Aucun pouvoir : ne se réveille pas.' },
   { id: 'chasseur', name: 'Chasseur', team: 'village', phase: null, order: '', max: 1,
     desc: 'S’il meurt, le joueur qu’il pointe meurt aussi.' },
+  { id: 'gardeducorps', name: 'Garde du corps', team: 'village', phase: null, order: '', max: 1,
+    desc: 'Au vote, le joueur qu’il pointe ne peut pas mourir.' },
   { id: 'tanneur', name: 'Tanneur', team: 'solo', phase: null, order: '', max: 1,
     desc: 'Ne gagne que s’il meurt.' },
 ];
@@ -84,13 +88,14 @@ export const ROLES = [
 export const ROLE_BY_ID = Object.fromEntries(ROLES.map((r) => [r.id, r]));
 
 export const WOLF_IDS = ['loupgarou', 'loupreveur', 'loupalpha', 'loupshaman'];
-export const VAMPIRE_IDS = ['vampire', 'comte'];
+export const VAMPIRE_IDS = ['vampire', 'maitre', 'comte'];
 export const MARK_ROLE_IDS = ROLES.filter((r) => r.marks).map((r) => r.id);
 
 const W = { wait: true };
 const say = (text, kind = 'body') => ({ text, kind });
 
 // Chaque étape : when(ctx) décide si elle est jouée, lines(ctx) donne ses répliques et ses attentes.
+// role : le rôle qu'elle appelle ; also : ceux qui se réveillent avec lui et n'ont pas d'étape à eux.
 // ctx = { has(id), count(id), marks (bool), wolves, vampires }
 export const SCRIPT = [
   {
@@ -103,8 +108,8 @@ export const SCRIPT = [
     ],
   },
   {
-    id: 'vampires', phase: 'dusk', role: 'vampire', title: 'Vampires',
-    when: (c) => c.has('vampire') || c.has('comte'),
+    id: 'vampires', phase: 'dusk', role: 'vampire', also: ['maitre'], title: 'Vampires',
+    when: (c) => c.vampires,
     lines: () => [
       say('Vampires, réveillez-vous et regardez s’il y a d’autres Vampires en jeu. Échangez la marque du Vampire contre celle de n’importe quel joueur non Vampire.', 'wake'),
       W,

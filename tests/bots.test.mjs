@@ -181,6 +181,23 @@ test('ils croient qui dit vrai : une Voyante crédible démasque un Loup-Garou',
   assert.ok(moved.monster[4] > moved.monster[2], moved.monster.join());
 });
 
+test('un Garde du corps ne pointe pas celui qu’il accuse : il le sauverait', () => {
+  const deck = { gardeducorps: 1, loupgarou: 2, voyante: 1, voleur: 1, insomniaque: 1, villageois: 2 };
+  const count = { games: 0, accused: 0, friends: 0 };
+  for (let seed = 1; count.games < 40; seed++) {
+    const { g, room } = new Party({ n: 5, deck, seed }).to('end');
+    const s = g.first.indexOf('gardeducorps');
+    const call = g.bots.calls.find((c) => c.by === s);
+    if (!call || call.calm || g.bots.claims.find((c) => c.seat === s).role !== 'gardeducorps') continue;
+    count.games++;
+    if (g.votes[s] === call.seat) count.accused++;
+    if (g.result.players[g.votes[s]].team === 'village') count.friends++;
+    for (const m of room.chat.list) if (m.by === `u${s}`) assert.doesNotMatch(m.text, /je vote contre/i);
+  }
+  assert.ok(count.accused < 4, JSON.stringify(count));
+  assert.ok(count.friends > 30, JSON.stringify(count));
+});
+
 test('ils jouent bien, sans s’acharner sur un vrai joueur', () => {
   const count = { games: 0, village: 0, real: [0, 0], bot: [0, 0] };
   for (let seed = 1; seed <= 80; seed++) {

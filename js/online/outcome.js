@@ -20,7 +20,7 @@ export function identities(g) {
     const wolf = !vampire && WOLF_IDS.includes(role);
     const tanner = !bitten && role === 'tanneur';
     const assassin = !bitten && role === 'assassin';
-    return { card: card.role, role, bitten, vampire, wolf, tanner, assassin, hunter: role === 'chasseur', team: 'village' };
+    return { card: card.role, role, bitten, vampire, wolf, tanner, assassin, hunter: role === 'chasseur', guard: role === 'gardeducorps', master: role === 'maitre', team: 'village' };
   });
   const clan = list.some((f) => f.vampire);
   for (const f of list) {
@@ -32,32 +32,55 @@ export function identities(g) {
   return list;
 }
 
+/**
+ * Qui ne peut pas mourir du vote, ni du tir du Chasseur : { siège: { by, why } }.
+ * Le Garde du corps protège qui il pointe ; le Maître est protégé dès qu'un autre Vampire le pointe.
+ */
+function shields(g, who) {
+  const safe = {};
+  g.votes.forEach((seat, by) => {
+    if (seat == null) return;
+    if (who[by].guard) safe[seat] = { by, why: 'garde' };
+    else if (who[seat].master && who[by].vampire) safe[seat] ||= { by, why: 'maitre' };
+  });
+  return safe;
+}
+
 /** Morts : le vote, puis les réactions en chaîne du Chasseur et des amoureux. */
 function deaths(g, who, threeTeams) {
   const counts = seats(g).map((s) => g.votes.filter((v) => v === s).length);
-  const max = Math.max(...counts);
+  const ranks = [...new Set(counts)].filter(Boolean).sort((a, b) => b - a).map((n) => seats(g).filter((s) => counts[s] === n)); // les ex æquo ensemble
   const dead = new Map();
   const shots = []; // tirs des Chasseurs morts, même sur quelqu'un qui mourait déjà
-  if (max >= 2) { // une voix chacun : personne ne meurt
-    const top = seats(g).filter((s) => counts[s] === max);
-    top.forEach((s) => dead.set(s, { seat: s, why: 'vote' }));
-    if (threeTeams && top.length === 1) { // bataille épique : le deuxième plus désigné meurt aussi, même avec une seule voix, et tous ses ex æquo avec lui
-      const second = Math.max(...counts.filter((_, s) => s !== top[0]));
-      if (second > 0) seats(g).filter((s) => s !== top[0] && counts[s] === second).forEach((s) => dead.set(s, { seat: s, why: 'vote' }));
+  const safe = shields(g, who);
+  const saved = []; // ceux que leur protection a sauvés
+  const spare = (rank) => { saved.push(...rank.filter((s) => safe[s]).map((seat) => ({ seat, ...safe[seat] }))); return rank.filter((s) => !safe[s]); };
+  if (Math.max(...counts) >= 2) { // une voix chacun : personne ne meurt
+    // Bataille épique : le deuxième plus désigné meurt aussi, même avec une seule voix, et tous ses ex æquo avec lui.
+    const doomed = ranks.splice(0, threeTeams && ranks[0].length === 1 ? 2 : 1);
+    for (const rank of doomed) {
+      let fallen = spare(rank);
+      const instead = !fallen.length;
+      // Tous protégés : les suivants meurent à leur place, s'ils ont au moins deux voix.
+      while (!fallen.length && counts[ranks[0]?.[0]] >= 2) fallen = spare(ranks.shift());
+      fallen.forEach((s) => dead.set(s, { seat: s, why: 'vote', ...(instead && { instead }) }));
     }
   }
   const lovers = seats(g).filter((s) => g.marks?.[s] === 'amour');
   // Une Map se parcourt en incluant les morts ajoutés en route : la chaîne se déroule toute seule.
   for (const s of dead.keys()) {
     const target = g.votes[s] ?? null;
-    if (who[s].hunter) shots.push({ by: s, seat: target });
-    if (who[s].hunter && target != null && !dead.has(target)) dead.set(target, { seat: target, why: 'chasseur', by: s });
-    if (lovers.length === 2 && lovers.includes(s)) {
+    if (who[s].hunter) {
+      shots.push({ by: s, seat: target });
+      if (safe[target]) saved.push({ seat: target, ...safe[target], shot: true });
+      else if (target != null && !dead.has(target)) dead.set(target, { seat: target, why: 'chasseur', by: s });
+    }
+    if (lovers.length === 2 && lovers.includes(s)) { // rien ne protège de l'amour
       const partner = lovers.find((x) => x !== s);
       if (!dead.has(partner)) dead.set(partner, { seat: partner, why: 'amour', by: s });
     }
   }
-  return { counts, dead, shots };
+  return { counts, dead, shots, saved };
 }
 
 function winningTeams(g, who, dead) {
@@ -95,7 +118,7 @@ function winningTeams(g, who, dead) {
 export function outcome(g) {
   const who = identities(g);
   const threeTeams = who.some((f) => f.wolf) && who.some((f) => f.vampire) && who.some((f) => f.team === 'village');
-  const { counts, dead, shots } = deaths(g, who, threeTeams);
+  const { counts, dead, shots, saved } = deaths(g, who, threeTeams);
   const { epic, winners } = winningTeams(g, who, dead);
 
   const players = who.map((f, s) => {
@@ -119,7 +142,7 @@ export function outcome(g) {
     };
   });
   return {
-    votes: [...g.votes], counts, deaths: [...dead.values()], shots, epic, winners, players,
+    votes: [...g.votes], counts, deaths: [...dead.values()], shots, saved, epic, winners, players,
     center: g.center.map((c) => g.cards[c].role),
   };
 }

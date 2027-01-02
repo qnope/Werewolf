@@ -5,6 +5,7 @@ import { NightPlayer } from './night.js';
 import { roleArt, markArt } from './art.js';
 import { cardFace } from './cards.js';
 import { DETAILS, winText } from './details.js';
+import { SCENARIOS, SCENARIO_BY_ID, deckOf, fits, rangeOf, cardsOf, scenarioChoice } from './scenarios.js';
 import * as Winner from './winner.js';
 import { FIREBASE_CONFIG } from './online/config.js';
 
@@ -15,6 +16,7 @@ const voice = new Voice();
 const KEY = 'werewolf.v1';
 const DEFAULTS = {
   selection: { loupgarou: 2, voyante: 1, voleur: 1, sorciere: 1, insomniaque: 1, villageois: 2 },
+  scenario: null, // celui du livret que l'on suit, tant qu'aucune carte n'est changée à la main
   wait: 5, // temps d'action, en secondes (5 à 15)
   discuss: 5, // discussion, en minutes
   voiceURI: '',
@@ -28,6 +30,8 @@ function load() {
   try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* réglages illisibles : on repart des valeurs par défaut */ }
   const s = { ...DEFAULTS, ...saved };
   s.selection = Object.fromEntries(Object.entries(s.selection || {}).filter(([id, n]) => ROLE_BY_ID[id] && n > 0).map(([id, n]) => [id, clamp(n | 0, 1, ROLE_BY_ID[id].max)]));
+  s.scenario = Object.hasOwn(SCENARIO_BY_ID, s.scenario) ? s.scenario : null;
+  if (s.scenario) s.selection = deckOf(s.scenario, playersFor(s.selection), s.selection);
   delete s.players; // ancien réglage : le nombre de joueurs se déduit désormais des rôles
   s.wait = clamp(Math.round(+s.wait) || 5, 5, 15);
   s.discuss = clamp(Math.round(+s.discuss) || 5, 1, 15);
@@ -86,7 +90,7 @@ const DEFAULT_COUNT = { loupgarou: 2, francmacon: 2 };
 
 /** Répliques du maître du jeu pour un rôle, avec les rôles actuellement choisis. */
 function gmLines(role) {
-  const steps = SCRIPT.filter((st) => st.role === role.id);
+  const steps = SCRIPT.filter((st) => st.role === role.id || st.also?.includes(role.id));
   const ctx = makeContext({ ...S.selection, [role.id]: Math.max(1, S.selection[role.id] || 0) });
   return steps.flatMap((st) => st.lines(ctx).filter((l) => l.text));
 }
@@ -140,6 +144,16 @@ function roleSheet(r) {
     <div class="sheet-actions"><button class="btn primary" data-act="sheet-toggle">${n ? 'Retirer de la partie' : 'Ajouter à la partie'}</button></div>`;
 }
 
+const scenarioSheet = (players) => `<div class="sheet-top"><h2 id="sheet-title">Choisir un scénario</h2><button class="icon-btn" data-act="sheet-close" aria-label="Fermer la liste">${ICON.close}</button></div>${scenarioChoice(players, S.scenario)}`;
+
+function scenarioPanel() {
+  const s = SCENARIO_BY_ID[S.scenario];
+  if (!s) return `<h2>Scénario</h2><p class="muted">Suivez l’un des ${SCENARIOS.length} scénarios du livret, ou choisissez vos propres cartes ci-dessous.</p><button class="btn ghost" data-act="scenarios">Choisir un scénario</button>`;
+  return h`<div class="row"><div><h2>Scénario&nbsp;: ${s.name}</h2><p class="muted">${s.level} · ${rangeOf(s)}</p></div></div>
+    <p>Cartes à sortir&nbsp;: ${cardsOf(S.selection)}.</p>
+    <div class="doors-actions"><button class="btn ghost" data-act="scenarios">Changer de scénario</button>${s.random ? '<button class="btn ghost" data-act="redraw">Nouveau tirage</button>' : ''}</div>`;
+}
+
 function renderSetup() {
   app.classList.add('view-setup');
   app.innerHTML = h`
@@ -153,10 +167,14 @@ function renderSetup() {
 
     ${onlineDoors()}
 
+    <section class="panel" id="scenario"></section>
+
     <section class="panel">
       <div class="row">
         <div><h2>Joueurs</h2><p class="muted" id="cards-line"></p></div>
-        <output class="players-count" id="players" aria-label="Nombre de joueurs"></output>
+        <div class="players"><button class="icon-btn" data-act="players" data-n="-1" aria-label="Un joueur de moins">−</button>
+          <output class="players-count" id="players" aria-label="Nombre de joueurs"></output>
+          <button class="icon-btn" data-act="players" data-n="1" aria-label="Un joueur de plus">+</button></div>
       </div>
       <p class="notice" id="cards-note" hidden></p>
     </section>
@@ -204,12 +222,26 @@ function renderSetup() {
     const players = playersFor(S.selection);
     const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
     $('players').textContent = players;
+    $('scenario').innerHTML = scenarioPanel();
+    for (const b of app.querySelectorAll('[data-act="players"]')) { // hors scénario, le nombre de joueurs se déduit des cartes
+      b.hidden = !S.scenario;
+      b.disabled = !S.scenario || !fits(SCENARIO_BY_ID[S.scenario], players + Number(b.dataset.n));
+    }
     $('cards-line').textContent = `${plural(total, 'carte')} : une par joueur et 3 au milieu`;
     const notes = [];
     const valid = players >= MIN_PLAYERS && players <= MAX_PLAYERS;
     if (players < MIN_PLAYERS) notes.push(`Ajoutez encore ${plural(MIN_PLAYERS + 3 - total, 'carte')} : il en faut au moins ${MIN_PLAYERS + 3} pour jouer à ${MIN_PLAYERS}.`);
     if (players > MAX_PLAYERS) notes.push(`Retirez ${plural(players - MAX_PLAYERS, 'carte')} : le jeu se joue à ${MAX_PLAYERS} au maximum.`);
-    if (S.selection.loupalpha) notes.push('Loup alpha : posez en plus une carte Loup-Garou au milieu, elle ne compte pas ici.');
+    if (S.selection.loupalpha) { // sa carte du milieu est un loup qui ne sert pas encore
+      const spare = ['loupgarou', 'loupshaman', 'loupreveur'].find((id) => !S.selection[id]);
+      notes.push(spare ? `Loup alpha : posez en plus une carte ${ROLE_BY_ID[spare].name} au milieu, elle ne compte pas ici.`
+        : 'Loup alpha : tous les loups sont déjà pris. Posez en plus une carte inutilisée au milieu : elle vaudra un Loup-Garou, et ne compte pas ici.');
+    }
+    if (S.selection.conservateur) {
+      const { wolves, vampires } = makeContext(S.selection);
+      const without = [!wolves && 'la griffe du Loup-Garou', !vampires && 'le dentier du Vampire'].filter(Boolean);
+      notes.push(`Conservateur : préparez les artefacts${without.length ? `, sans ${without.join(' ni ')}` : ''}.`);
+    }
     const note = $('cards-note');
     note.hidden = !notes.length;
     note.textContent = notes.join(' ');
@@ -266,12 +298,21 @@ function renderSetup() {
   const toggleRole = (id) => {
     if (S.selection[id]) delete S.selection[id]; else S.selection[id] = Math.min(ROLE_BY_ID[id].max, DEFAULT_COUNT[id] || 1);
   };
-  function openSheet(id) {
-    sheet.dataset.id = id;
-    sheet.innerHTML = roleSheet(ROLE_BY_ID[id]);
+  function openSheet(markup, { id = '', players = '' }) {
+    Object.assign(sheet.dataset, { id, players });
+    sheet.innerHTML = markup;
     if (!sheet.open) { if (sheet.showModal) sheet.showModal(); else sheet.setAttribute('open', ''); }
     sheet.scrollTop = 0;
   }
+  const openScenarios = (players) => {
+    openSheet(scenarioSheet(players), { players });
+    sheet.querySelector('.counts [aria-pressed="true"]').focus();
+  };
+  /** Prépare un scénario. Le tirage d'une Anarchie reste le même quand le nombre de joueurs change, sauf si l'on en demande un nouveau. */
+  const play = (id, players, redraw = id !== S.scenario) => {
+    S.scenario = id;
+    S.selection = deckOf(id, players, redraw ? {} : S.selection);
+  };
   function closeSheet() {
     voice.cancel();
     if (sheet.close) sheet.close(); else sheet.removeAttribute('open');
@@ -290,8 +331,13 @@ function renderSetup() {
     const act = btn.dataset.act;
     const id = btn.closest('.role')?.dataset.id || (btn.closest('.sheet') ? sheet.dataset.id : undefined);
     const role = id && ROLE_BY_ID[id];
-    if (act === 'toggle') toggleRole(id);
-    else if (act === 'info') { openSheet(id); return; } else if (act === 'sheet-close') { closeSheet(); return; } else if (act === 'sheet-listen') { sayAll(role); return; } else if (act === 'sheet-toggle') { toggleRole(id); closeSheet(); } else if (act === 'more') S.selection[id] = clamp((S.selection[id] || 0) + 1, 1, role.max);
+    const players = playersFor(S.selection);
+    if (act === 'scenarios') { openScenarios(clamp(players, MIN_PLAYERS, MAX_PLAYERS)); return; }
+    if (act === 'count') { openScenarios(Number(btn.dataset.n)); return; }
+    if (act === 'scenario') { play(btn.dataset.id, Number(sheet.dataset.players)); closeSheet(); } else if (act === 'players') play(S.scenario, players + Number(btn.dataset.n));
+    else if (act === 'redraw') play(S.scenario, players, true);
+    else if (act === 'toggle') toggleRole(id);
+    else if (act === 'info') { openSheet(roleSheet(role), { id }); return; } else if (act === 'sheet-close') { closeSheet(); return; } else if (act === 'sheet-listen') { sayAll(role); return; } else if (act === 'sheet-toggle') { toggleRole(id); closeSheet(); } else if (act === 'more') S.selection[id] = clamp((S.selection[id] || 0) + 1, 1, role.max);
     else if (act === 'less') S.selection[id] = clamp((S.selection[id] || 0) - 1, 1, role.max);
     else if (act === 'listen') { const l = sampleLine(role); if (l) voice.say(l.text, { role: id, kind: l.kind }); return; }
     else if (act === 'test') { voice.say('Voyante, réveille-toi. Tu peux regarder soit la carte d’un autre joueur, soit deux cartes au centre de la table.', { role: 'voyante', kind: 'wake' }); return; }
@@ -299,8 +345,9 @@ function renderSetup() {
     else if (act === 'winner') { save(); show(renderWinner); return; }
     else if (act === 'online-create' || act === 'online-join') { save(); show(renderOnline(act.slice(7))); return; }
     else return;
+    if (role) { S.scenario = null; refreshRole(id); } // une carte changée à la main : ce n'est plus le scénario du livret
+    else ROLES.forEach((r) => refreshRole(r.id));
     save();
-    if (role) refreshRole(id);
     refreshSummary();
   };
 

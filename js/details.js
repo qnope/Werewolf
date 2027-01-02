@@ -22,6 +22,11 @@ export const DETAILS = {
     power: 'Au crépuscule, les Vampires se réveillent ensemble et regardent s’il y a d’autres Vampires en jeu. Ils échangent ensuite la marque du Vampire contre celle d’un joueur non Vampire, qui rejoint leur clan.',
     tip: 'Mordre un joueur bavard, c’est gagner un allié qui ne sait pas encore qu’il doit mentir.',
   },
+  maitre: {
+    flavor: 'On ne lève pas la main sur son Maître.',
+    power: 'Le Maître est un Vampire : au crépuscule, il se réveille avec le clan et choisit avec lui qui mordre, sans révéler qu’il est le Maître. Au vote, si un autre Vampire le pointe, il ne peut pas mourir : s’il a le plus de voix, le joueur suivant meurt à sa place, à condition d’en avoir au moins deux.',
+    tip: 'Si les soupçons montent contre vous, le vote d’un seul Vampire suffit à vous sauver, et le sort tombe sur un autre.',
+  },
   comte: {
     flavor: 'Vous tremblez ? Vous avez raison.',
     power: 'Le Comte est un Vampire : il se réveille avec le clan, puis une seconde fois, seul, pour échanger la marque de Peur contre celle d’un joueur non Vampire. Le joueur effrayé n’effectue pas son action de nuit.',
@@ -146,6 +151,11 @@ export const DETAILS = {
     flavor: 'Si je tombe, je ne tomberai pas seul.',
     power: 'Le Chasseur ne se réveille pas. S’il meurt à l’issue du vote, le joueur qu’il pointe du doigt meurt également.',
     tip: 'Votre vote compte double si vous mourez : pointez toujours celui que vous croyez être un monstre.',
+  },
+  gardeducorps: {
+    flavor: 'Il faudra d’abord me passer sur le corps.',
+    power: 'Le Garde du corps ne se réveille pas. Au vote, le joueur qu’il pointe du doigt ne peut pas mourir. Si ce joueur a le plus de voix, le suivant meurt à sa place, à condition d’en avoir au moins deux.',
+    tip: 'Ne pointez pas celui que vous accusez, vous le sauveriez : protégez un innocent que la table soupçonne à tort.',
   },
   tanneur: {
     flavor: 'Pitié, accusez-moi.',

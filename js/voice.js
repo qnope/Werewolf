@@ -9,6 +9,7 @@ export const PROFILES = {
   narrator: { pitch: 1.0, rate: 0.92, vol: 1, call: 0.06, lilt: 0.06, fall: 0.12, pause: 260 },
   copycat: { pitch: 1.25, rate: 1.0, vol: 1, call: 0.25, lilt: 0.24, fall: 0.04, pause: 220 },
   vampire: { pitch: 0.62, rate: 0.82, vol: 1, call: -0.06, lilt: 0.05, fall: 0.14, pause: 420 },
+  maitre: { pitch: 0.42, rate: 0.72, vol: 1, call: -0.04, lilt: 0.03, fall: 0.18, pause: 560 },
   comte: { pitch: 0.5, rate: 0.76, vol: 1, call: -0.08, lilt: 0.04, fall: 0.12, pause: 520 },
   renfield: { pitch: 1.12, rate: 1.06, vol: 0.95, call: 0.3, lilt: 0.3, fall: -0.08, pause: 180 },
   pestiferee: { pitch: 0.9, rate: 0.8, vol: 0.85, call: -0.05, lilt: 0.16, fall: 0.26, pause: 450 },
