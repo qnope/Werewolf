@@ -232,7 +232,11 @@ function renderSetup() {
     const valid = players >= MIN_PLAYERS && players <= MAX_PLAYERS;
     if (players < MIN_PLAYERS) notes.push(`Ajoutez encore ${plural(MIN_PLAYERS + 3 - total, 'carte')} : il en faut au moins ${MIN_PLAYERS + 3} pour jouer à ${MIN_PLAYERS}.`);
     if (players > MAX_PLAYERS) notes.push(`Retirez ${plural(players - MAX_PLAYERS, 'carte')} : le jeu se joue à ${MAX_PLAYERS} au maximum.`);
-    if (S.selection.loupalpha) notes.push('Loup alpha : posez en plus une carte Loup-Garou au milieu (à défaut, Loup shaman ou Loup rêveur), elle ne compte pas ici.');
+    if (S.selection.loupalpha) { // sa carte du milieu est un loup qui ne sert pas encore
+      const spare = ['loupgarou', 'loupshaman', 'loupreveur'].find((id) => !S.selection[id]);
+      notes.push(spare ? `Loup alpha : posez en plus une carte ${ROLE_BY_ID[spare].name} au milieu, elle ne compte pas ici.`
+        : 'Loup alpha : tous les loups sont déjà pris. Posez en plus une carte inutilisée au milieu : elle vaudra un Loup-Garou, et ne compte pas ici.');
+    }
     if (S.selection.conservateur) {
       const { wolves, vampires } = makeContext(S.selection);
       const without = [!wolves && 'la griffe du Loup-Garou', !vampires && 'le dentier du Vampire'].filter(Boolean);

@@ -108,7 +108,8 @@ test('un scénario du livret prépare les cartes et suit le nombre de joueurs', 
   assert.equal(await players(), '8');
   assert.deepEqual(await deck(), { copycat: 1, sorciere: 1, voyante: 1, voleur: 1, gremlin: 1, insomniaque: 1, conservateur: 1, loupgarou: 1, loupreveur: 1, loupalpha: 1, loupshaman: 1 });
   assert.match(await page.textContent('#scenario'), /Métamorphoses maléfiques.*Cartes à sortir.: Loup alpha, Loup shaman, Copycat/s);
-  assert.match(await page.textContent('#cards-note'), /Loup alpha.*Conservateur : préparez les artefacts, sans le dentier du Vampire\./);
+  const note = () => page.textContent('#cards-note');
+  assert.match(await note(), /Loup alpha : tous les loups sont déjà pris\. Posez en plus une carte inutilisée.*Conservateur : préparez les artefacts, sans le dentier du Vampire\./);
 
   // Un joueur de moins, puis la page rechargée : on reste dans le scénario.
   await page.click(step(-1));
@@ -119,6 +120,7 @@ test('un scénario du livret prépare les cartes et suit le nombre de joueurs', 
   assert.match(await page.textContent('#scenario'), /Métamorphoses maléfiques/);
   for (let n = 7; n > 3; n--) await page.click(step(-1));
   assert.ok(await page.isDisabled(step(-1)), 'il se joue à partir de 3');
+  assert.match(await note(), /^Loup alpha : posez en plus une carte Loup-Garou au milieu, elle ne compte pas ici\.$/);
 
   // Un scénario pour un autre nombre de joueurs : on prend le plus proche.
   await page.click('[data-act="scenarios"]');
@@ -127,6 +129,7 @@ test('un scénario du livret prépare les cartes et suit le nombre de joueurs', 
   assert.equal(await players(), '8');
   assert.equal((await deck()).francmacon, 2);
   assert.match(await page.textContent('#marks'), /Marque du Vampire/);
+  assert.match(await note(), /posez en plus une carte Loup shaman au milieu/, 'le Loup-Garou est déjà dans le paquet');
 
   // Anarchie : le tirage grandit avec la table, et se refait à la demande.
   await page.click('[data-act="scenarios"]');

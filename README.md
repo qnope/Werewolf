@@ -30,6 +30,8 @@ L'appli suit le livret français à la lettre, sauf dans quatre scénarios où i
 
 Pour les deux derniers, c'est ce que dit la [règle anglaise](https://rulespal.com/one-night-ultimate-werewolf-epic-battle/rulebook). Elle a la même erreur que le livret pour les deux premiers : le Loup shaman y est un choix de l'appli.
 
+Métamorphoses maléfiques prend les quatre cartes de loups dès 5 joueurs, alors que le Loup alpha en demande une de plus au milieu. Autour d'une vraie table, l'appli propose d'y poser une carte inutilisée, qui vaudra un Loup-Garou.
+
 L'Anarchie tire ses cartes au hasard dans toute la boîte, avec trois Loups-Garous ou Vampires au maximum. En ligne, chaque manche a son propre tirage.
 
 ## Utilisation
