@@ -28,14 +28,14 @@ export function configFromSelection(selection) {
   const any = Object.values(selection || {}).some((n) => n > 0);
   if (!any) return defaultConfig();
   const wolves = ['loupgarou', 'loupreveur', 'loupalpha', 'loupshaman'].some(has);
-  const vampires = ['vampire', 'maitre', 'comte', 'renfield'].some(has);
+  const vampires = ['vampire', 'maitre', 'comte'].some(has); // Renfield sans Vampire est du Village : il ne fait pas un clan
   return {
     mode: wolves && vampires ? 'epic' : 'classic',
     monsters: wolves && !vampires ? 'wolves' : vampires && !wolves ? 'vampires' : 'monsters',
     hunter: has('chasseur'),
     love: has('cupidon'),
     assassin: has('assassin'),
-    tanner: has('tanneur'),
+    tanner: has('tanneur') || has('conservateur'), // le Gourdin du Tanneur, un des artefacts, en crée un
     guard: has('gardeducorps'),
     master: has('maitre'),
   };
