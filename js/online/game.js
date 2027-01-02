@@ -37,7 +37,7 @@ export class Game {
       <section class="hall"><div data-at="table"></div>
         ${corner('menu', ICON.close, 'Quitter')}<button class="corner on-sound" data-act="sound" data-at="sound"></button>
         ${corner('book', ICON.book, 'Carnet')}${corner('roles', ICON.cards, 'Rôles')}</section>
-      <div class="foot"><button class="chat-bar" data-at="chat" hidden></button><section class="dock" data-at="dock"></section></div>
+      <div class="foot"><div class="talk-row"><button class="mic" data-at="mic" hidden></button><button class="chat-bar" data-at="chat" hidden></button></div><section class="dock" data-at="dock"></section></div>
       <section class="after" data-at="after"></section>`);
     this.at = Object.fromEntries([...this.root.querySelectorAll('[data-at]')].map((el) => [el.dataset.at, el]));
     this.table = new Table(this.at.table, (zone, i) => this._tapTable(zone, i));

@@ -15,7 +15,7 @@ let browser;
 
 before(async () => {
   server = await serve();
-  browser = await chromium.launch();
+  browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] }); // un faux micro, qui fait « bip »
 });
 
 after(async () => {
@@ -24,16 +24,16 @@ after(async () => {
 });
 
 // ---------- un téléphone ----------
-async function phone({ pace = 0.06, online = true } = {}) {
+async function phone({ pace = 0.06, online = true, voice = false } = {}) {
   const context = await browser.newContext({ viewport: { width: 390, height: 664 } });
   context.setDefaultTimeout(8000);
   await context.addInitScript((setup) => {
     window.__WEREWOLF_ONLINE__ = setup;
     window.__said = [];
     window.speechSynthesis.speak = (u) => { window.__said.push(u.text); setTimeout(() => u.onend?.(), 5); };
-  }, online ? { ...ONLINE, pace } : null);
+  }, online ? { ...ONLINE, pace, stun: [] } : null);
   const errors = [];
-  return { context, errors, page: await tab({ context, errors }) };
+  return { context, errors, page: await tab({ context, errors }, voice ? '?vocal' : '') };
 }
 
 async function tab({ context, errors }, hash = '') {
@@ -243,6 +243,62 @@ describe('partie en ligne', { concurrency: 3 }, () => {
     await write(lea, 'Allez');
     await hears(lea.page, 9); // avec le titre de la nouvelle manche
     assert.equal(await lea.page.textContent('.chat-round'), 'Manche 2');
+    noErrors(players);
+    await leave(players);
+  });
+
+  it('fait entendre les joueurs entre eux, même la nuit', { timeout: 90000 }, async () => {
+    const players = await table(['Antoine', 'Léa', 'Karim'], ['loupgarou', 'voyante', 'voleur', 'villageois', 'villageois', 'villageois'], { pace: 0.3, voice: true });
+    const [host, lea, karim] = players;
+    const loud = (page, n) => page.waitForFunction((k) => { // combien de joueurs on a entendus, chacun à son tour
+      const ears = [...document.querySelectorAll('.ear.loud:not([hidden])')].map((el) => el.dataset.mic);
+      window.__heard = new Set([...(window.__heard || []), ...ears]);
+      return window.__heard.size === k;
+    }, n, { polling: 50, timeout: 20000 });
+    // Le faux micro ne fait que de brefs bips : on regarde les liaisons, puis le son qui arrive vraiment.
+    const linked = (page, n) => page.waitForFunction((k) => document.querySelectorAll('.ear[data-link="ok"]:not([hidden])').length === k, n);
+    const mic = (p) => p.page.click('.mic');
+
+    await mic(host);
+    await mic(lea);
+    await Promise.all([host, lea].map((p) => linked(p.page, 2)));
+    await Promise.all([host, lea].map((p) => loud(p.page, 1)));
+    await karim.page.waitForSelector('.mic:has-text("(2)")'); // sans y être, on sait qui parle
+    await mic(karim);
+    await Promise.all(players.map((p) => linked(p.page, 3)));
+
+    // La liaison suit les joueurs du salon à la nuit, et les micros y restent ouverts.
+    await host.page.click('[data-act="launch"]');
+    await Promise.all(players.map(peek));
+    await phase(lea.page, 'night');
+    await linked(lea.page, 3);
+    await lea.page.evaluate(() => { window.__heard = null; });
+    await loud(lea.page, 2);
+    assert.match(await lea.page.textContent('.mic'), /Micro ouvert/);
+
+    // Chacun peut couper le sien : les autres le voient, et n'entendent plus rien.
+    await mic(karim);
+    await lea.page.waitForSelector('.chair:has-text("Karim") .ear.shut');
+    await lea.page.waitForTimeout(600);
+    assert.equal(await lea.page.evaluate(async () => {
+      for (let i = 0; i < 30; i++) {
+        if ([...document.querySelectorAll('.chair')].some((c) => c.textContent.includes('Karim') && c.querySelector('.ear.loud'))) return 'entendu';
+        await new Promise((ok) => setTimeout(ok, 50));
+      }
+      return 'muet';
+    }), 'muet');
+
+    // Recharger la page quitte le vocal ; on y revient d'un toucher.
+    await karim.page.reload();
+    await linked(lea.page, 2);
+    await karim.page.waitForSelector('.mic:has-text("Vocal")', { state: 'attached' });
+    await mic(karim);
+    await Promise.all(players.map((p) => linked(p.page, 3)));
+
+    // Le quitter pour de bon, sans quitter la table.
+    await karim.page.click('.corner.on-menu');
+    await karim.page.click('[data-act="quiet"]');
+    await Promise.all([host, lea].map((p) => linked(p.page, 2)));
     noErrors(players);
     await leave(players);
   });

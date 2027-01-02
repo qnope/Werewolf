@@ -44,6 +44,8 @@ export const ICON = {
   cards: icon(stroke('M4 7.5l8-2.6 4 12.2-8 2.6zM14.5 5H20v13h-2.2', 1.8)),
   check: icon(stroke('M5 12.5l4.5 4.5L19 7.5', 2.6)),
   chat: icon(stroke('M4 5h16v11h-8.5L7 20v-4H4zM8 9h8M8 12h5', 1.8)),
+  mic: icon(stroke('M12 3.500a3 3 0 013 3V11a3 3 0 01-6 0V6.500a3 3 0 013-3zM5.500 11a6.500 6.500 0 0013 0M12 17.500v3', 2)),
+  micOff: icon(stroke('M9 6a3 3 0 016 .5V11l-.2 1M9 9.500V11a3 3 0 004 2.800M5.500 11a6.500 6.500 0 009.800 5.600M18.500 11a6.500 6.500 0 01-.9 3.300M12 17.500v3M4 3.500l16 17', 2)),
   send: icon(stroke('M4 12h15M13 6l6 6-6 6', 2.4)),
   plus: icon(stroke('M12 5v14M5 12h14', 2.4)),
   bot: icon(stroke('M7 9h10a2 2 0 012 2v6a2 2 0 01-2 2H7a2 2 0 01-2-2v-6a2 2 0 012-2zM12 9V5.5M9.5 13v1.5M14.5 13v1.5') + '<circle cx="12" cy="4" r="1.700" fill="currentColor"/>'),

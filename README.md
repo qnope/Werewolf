@@ -32,7 +32,7 @@ Il manque du monde ? Le créateur peut ajouter des joueurs simulés dans le salo
 
 Pour leur parler, le chat propose le jour des phrases à trous, qu'ils comprennent : « Je suis la Sorcière et j'ai donné à Camille la carte Chasseur, prise au milieu. » On touche les mots dorés pour choisir sa carte, ce qu'on a fait de sa nuit, et avec qui. D'autres phrases servent à accuser, défendre ou interroger quelqu'un, ou à dire qu'on ne voit aucun monstre. Ils répondent, vous croient ou non, et en tiennent compte dans leur vote. Qui joue avec le Village trouve sa vraie nuit déjà écrite ; les autres partent d'une phrase vide, à eux d'inventer.
 
-L'appli ne transmet pas le son : parlez-vous par l'appel de votre choix, avec des écouteurs si les téléphones racontent à voix haute.
+Pour se parler, l'appli a son propre vocal, encore en essai (voir ci-dessous). Sinon, prenez l'appel de votre choix. Dans les deux cas, mettez des écouteurs si les téléphones racontent à voix haute.
 
 À savoir :
 
@@ -45,6 +45,19 @@ L'appli ne transmet pas le son : parlez-vous par l'appel de votre choix, avec de
 - Un joueur simulé ne triche pas : il ne décide qu'avec ce qu'un vrai joueur verrait à sa place. Il ne comprend que les phrases toutes prêtes : ni vos paroles, ni vos autres messages. Tant que vous n'avez pas annoncé votre carte avec l'une d'elles, il vous accorde un peu le bénéfice du doute.
 - Un petit robot signale les joueurs simulés. À une table pleine, un vrai joueur qui arrive prend la place du dernier d'entre eux.
 - La carte que pose le Loup alpha compte parmi celles du milieu : les rôles qui regardent ou échangent une carte du milieu peuvent la choisir, comme le prévoit la règle officielle.
+
+### Le vocal, en essai
+
+On le trouve en ouvrant le site avec `?vocal` : <https://qnope.github.io/Werewolf/?vocal>. Les invitations envoyées de là gardent ce réglage. Pour l'ouvrir à tous, passer `VOICE_OPEN` à `true` dans [`js/online/config.js`](js/online/config.js). Les règles de la base doivent d'abord être republiées (étape 3 ci-dessous).
+
+- Chacun touche « Rejoindre le vocal » et autorise son micro. Un toucher le coupe ou le rouvre ; le menu « Quitter » permet de sortir du vocal sans quitter la table.
+- Les micros restent ouverts la nuit. Seul le Masque du Silence coupe celui de son joueur, pendant la discussion et le vote.
+- Le petit micro près d'un joueur s'éclaire quand on l'entend, et devient rouge si la liaison avec lui est impossible.
+- Le son va directement d'un téléphone à l'autre, chiffré. Les joueurs au vocal peuvent donc, en cherchant bien, voir l'adresse IP des autres.
+- Chaque téléphone envoie sa voix à tous les autres : au-delà de huit environ, un réseau lent peut peiner.
+- Sur certains réseaux, surtout en 4G ou 5G, deux téléphones ne peuvent pas se joindre directement. Il faut alors un relais : créer un compte gratuit chez [Metered](https://metered.ca/tools/openrelay/) (20 Go par mois), puis renseigner `RELAY_URL` dans `js/online/config.js`.
+- Sur iPhone, la page doit rester à l'écran, et le son des autres baisse pendant que le conteur parle ([défaut connu de Safari](https://bugs.webkit.org/show_bug.cgi?id=278598)). Couper la voix du conteur sur ce téléphone l'évite.
+- Les joueurs simulés n'entendent pas le vocal.
 
 ### Relier Firebase
 
@@ -117,10 +130,11 @@ Pour ajouter un rôle : une entrée dans `ROLES`, une étape dans `SCRIPT` s'il 
 | `main.js` | Entrée, retour à la table après un rechargement, passage d'un écran à l'autre |
 | `lobby.js`, `game.js`, `table.js` | Le salon, l'écran de jeu et la table |
 | `chat.js`, `chatlog.js` | Le chat : son écran, et ses règles chez le créateur (`say` publie un message) |
+| `talk.js` | Le vocal : micro, liaisons directes entre téléphones (WebRTC), bouton et témoins |
 | `bots.js` | Les joueurs simulés, conduits chez le créateur : leurs choix de nuit, leur conversation, leur vote |
 | `mind.js`, `claims.js`, `banter.js` | Ce qu'un joueur simulé retient et déduit, ce qu'il annonce ou invente, et ses phrases |
 | `phrases.js`, `composer.js` | Les phrases à trous que comprennent les joueurs simulés : leur texte et leur sens, puis leur écran dans le chat |
 | `narrator.js`, `deckview.js`, `villagers.js`, `dom.js` | Voix, cartes, portraits et outils d'affichage |
-| `config.js` | Adresse du projet Firebase |
+| `config.js` | Adresse du projet Firebase, réglages du vocal |
 
 Un nouveau rôle qui se réveille demande aussi une entrée dans `ACTIONS` et une phrase dans `TALE`. Pour que les joueurs simulés sachent le jouer, il faut aussi dire ce que son pouvoir change (`deed`, dans `mind.js`), ce qu'il raconte de sa nuit (`STORY`, dans `banter.js`), ce qu'un vrai joueur peut en raconter (`THE` et `TALES`, dans `phrases.js`) et s'il peut servir de couverture à un menteur (`bluff`, dans `claims.js`). Ce que voit un joueur passe toujours par `publicView` ou `privateView` : rien de secret ne doit entrer dans la première, et un test le vérifie.

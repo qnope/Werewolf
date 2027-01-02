@@ -20,7 +20,7 @@ function randomCode() {
   return code;
 }
 
-/** Erreur à montrer telle quelle au joueur. reason : 'name' s'il manque seulement un pseudo. */
+/** Erreur à montrer telle quelle au joueur. reason : 'name' s'il manque seulement un pseudo, 'rules' si la base refuse. */
 export class NetError extends Error {
   constructor(message, reason = null) { super(message); this.reason = reason; }
 }
@@ -34,7 +34,7 @@ function explain(error) {
   if (/database url/i.test(code)) return new NetError(`${SETUP}il manque l’adresse de la base (databaseURL).`);
   if (/api-key|app-deleted|invalid-app/i.test(code)) return new NetError(`${SETUP}la configuration du site n’est pas la bonne.`);
   if (/too-many-requests/.test(code)) return new NetError('Trop de connexions d’un coup depuis ce réseau. Attends une minute et réessaie.');
-  if (/permission.denied/i.test(code)) return new NetError(`${SETUP}les règles de la base ne sont pas publiées.`);
+  if (/permission.denied/i.test(code)) return new NetError(`${SETUP}les règles de la base ne sont pas publiées.`, 'rules');
   return new NetError(`La liaison a échoué (${code || 'erreur inconnue'}). Réessaie dans un instant.`);
 }
 
@@ -150,6 +150,22 @@ export class Net {
     this.slot = { ...(this.slot?.code === code && this.slot), code, ...part };
     const { gesture, say } = this.slot;
     return patient(fb.set(this.ref(`games/${code}/actions/${this.uid}`), JSON.stringify({ ...gesture, ...(say && { say }) })));
+  }
+
+  // ---------- vocal ----------
+  /** Qui est au vocal : { joueur: { id, on } }. */
+  watchMics(code, cb) { return fb.onValue(this.ref(`games/${code}/mics`), (snap) => cb(snap.val() || {}), () => cb({})); }
+
+  /** Ce que les autres m'écrivent pour établir la liaison : { joueur: texte }. */
+  watchCalls(code, cb) { return fb.onValue(this.ref(`games/${code}/calls/${this.uid}`), (snap) => cb(snap.val() || {}), () => {}); }
+
+  call(code, uid, text) { return patient(fb.set(this.ref(`games/${code}/calls/${uid}/${this.uid}`), text)); }
+
+  /** Annonce mon micro, ou mon départ (null). La base l'efface d'elle-même si la connexion se perd. */
+  setMic(code, mic) {
+    const at = this.ref(`games/${code}/mics/${this.uid}`);
+    if (!mic) return patient(Promise.all([fb.remove(at), fb.remove(this.ref(`games/${code}/calls/${this.uid}`))]));
+    return patient(fb.onDisconnect(at).remove().then(() => fb.set(at, mic)));
   }
 
   // ---------- réservé au créateur ----------

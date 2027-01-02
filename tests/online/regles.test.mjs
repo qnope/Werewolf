@@ -74,6 +74,31 @@ test('les gestes : chacun écrit les siens, seul le créateur les lit', async ()
   }
 });
 
+test('le vocal : chacun annonce son micro, et seul le destinataire lit ses appels', async () => {
+  const mic = { id: '1-2', on: true };
+  await allowed(ana.setMic(code, mic));
+  assert.deepEqual(await get(host, at('/mics')), { [ana.uid]: mic });
+  await denied(get(bob, at('/mics')));
+  await denied(set(bob, at(`/mics/${bob.uid}`), mic));
+  await denied(set(ana, at(`/mics/${host.uid}`), mic));
+  await denied(set(ana, at(`/mics/${ana.uid}`), { ...mic, autre: 1 }));
+  await denied(set(ana, at(`/mics/${ana.uid}`), { id: 5, on: true }));
+
+  await allowed(ana.call(code, host.uid, 'offre'));
+  assert.deepEqual(await get(host, at(`/calls/${host.uid}`)), { [ana.uid]: 'offre' });
+  await denied(get(ana, at(`/calls/${host.uid}`)));
+  await denied(get(ana, at('/calls')));
+  await denied(set(ana, at(`/calls/${host.uid}/${host.uid}`), 'faux'));
+  await denied(set(ana, at(`/calls/${host.uid}`), null));
+  await denied(set(ana, at(`/calls/${host.uid}/${ana.uid}`), 'x'.repeat(12001)));
+  await denied(set(ana, at(`/calls/${bob.uid}/${ana.uid}`), 'pas à table'));
+  await denied(set(bob, at(`/calls/${host.uid}/${bob.uid}`), 'pas à table'));
+  await allowed(host.setMic(code, null)); // en partant, chacun vide sa boîte
+  assert.equal(await get(host, at(`/calls/${host.uid}`)), null);
+  await allowed(ana.setMic(code, null));
+  assert.equal(await get(host, at('/mics')), null);
+});
+
 test('hors de la partie, on ne voit que son existence', async () => {
   assert.equal((await get(bob, at('/meta'))).host, host.uid);
   for (const path of ['/public', '/players', '/online', '/actions', '/secret']) await denied(get(bob, at(path)));
