@@ -8,6 +8,8 @@
 //   give   { c, seat }     une carte du milieu échangée avec un joueur  marks { a, b }        deux marques échangées
 //   tap    { seat }        une épaule tapotée                 art   { seat }        un artefact posé
 // Une annonce est { seat, role, facts } : la carte qu'un joueur dit avoir reçue, ou null s'il refuse de le dire, et sa nuit.
+// Un vrai joueur ne dit pas laquelle des cartes du milieu il a vue ou donnée : ces faits-là n'ont alors pas de c.
+// S'il change de carte en cours de route, turns compte ses revirements : un menteur s'y risque plus souvent.
 import { WOLF_IDS, VAMPIRE_IDS } from '../data.js';
 import { ARTIFACTS, leftOf, rightOf } from './actions.js';
 
@@ -98,6 +100,7 @@ function imagine(v, honest, liars, rng) {
   const left = { ...deck };
   const cards = Array(n + 3).fill(null); // carte distribuée → rôle ; les trois dernières sont au milieu
   const copied = {};
+  const turned = {}; // ce que la carte d'un Chasseur de fantômes est devenue
   let unseen = n + 3;
   let weight = 1;
 
@@ -139,13 +142,25 @@ function imagine(v, honest, liars, rng) {
 
   const at = Array.from({ length: n }, (_, s) => s); // siège → carte
   const mid = cards.slice(n).map((_, c) => n + c);
+  const looked = {}; // joueur → les cartes du milieu qu'il a vues
   const spared = [];
   let bitten; // null : personne ; undefined : on l'ignore
+
+  /** Une carte du milieu dont on ignore la place : on en essaie une, parmi celles qui conviennent encore. */
+  const seek = ({ by, role }) => {
+    const rest = [...mid.keys()].filter((c) => !looked[by].includes(c));
+    const good = rest.filter((c) => (cards[mid[c]] ? cards[mid[c]] === role : left[role] > 0));
+    weight *= good.length / rest.length;
+    return good[any(good.length)];
+  };
   for (const f of events) {
     if (f.k === 'center') {
-      if (!set(mid[f.c], [f.role])) return null;
-      if (f.step === 'copycat') copied[f.by] = f.role;
+      looked[f.by] ||= [];
+      const c = f.c ?? seek(f);
+      if (c == null || !set(mid[c], [f.role])) return null;
+      if (f.step === 'copycat') copied[f.by] = f.role; else looked[f.by].push(c);
     } else if (f.k === 'seat') {
+      if (f.step === 'chasseurfantomes' && (isMonster(f.role) || f.role === 'tanneur')) turned[f.by] = f.role;
       if (set(at[f.seat], [f.role])) continue;
       if (f.when <= v.thief) return null;
       // Ce n'est pas la carte attendue : quelqu'un l'a échangée sans le dire.
@@ -157,8 +172,10 @@ function imagine(v, honest, liars, rng) {
       weight *= 0.2;
       [row[i], at[f.seat]] = [at[f.seat], row[i]];
     } else if (f.k === 'swap') [at[f.a], at[f.b]] = [at[f.b], at[f.a]];
-    else if (f.k === 'give') [at[f.seat], mid[f.c]] = [mid[f.c], at[f.seat]];
-    else if (f.k === 'mate' && KIN[f.tag]) {
+    else if (f.k === 'give') {
+      const c = f.c ?? looked[f.by].at(-1);
+      [at[f.seat], mid[c]] = [mid[c], at[f.seat]];
+    } else if (f.k === 'mate' && KIN[f.tag]) {
       if (!set(f.seat, deck.copycat ? [...KIN[f.tag], 'copycat'] : KIN[f.tag])) return null;
       if (cards[f.seat] === 'copycat') copied[f.seat] ??= KIN[f.tag][0];
     } else if (f.k === 'marks') {
@@ -173,11 +190,12 @@ function imagine(v, honest, liars, rng) {
   // Le reste du paquet tombe au hasard.
   const pool = Object.keys(left).flatMap((id) => Array(left[id]).fill(id));
   for (let i = 0; i < cards.length; i++) if (!cards[i]) [cards[i]] = pool.splice(any(pool.length), 1);
-  const played = (i) => (cards[i] === 'copycat' ? copied[i] ??= cards[n + any(3)] : cards[i]);
-  if (victim != null && WOLF_IDS.includes(played(victim))) return null;
+  const dealt = (i) => (cards[i] === 'copycat' ? copied[i] ??= cards[n + any(3)] : cards[i]);
+  const played = (i) => turned[i] || dealt(i);
+  if (victim != null && WOLF_IDS.includes(dealt(victim))) return null;
 
   const seats = [...at.keys()];
-  const clan = seats.filter((s) => VAMPIRE_IDS.includes(played(s)));
+  const clan = seats.filter((s) => VAMPIRE_IDS.includes(dealt(s)));
   if (bitten != null && !clan.length) return null;
   if (clan.length && bitten === undefined) { // n'importe qui : sa victime dit vrai sur sa carte, et tait la morsure
     const prey = seats.filter((s) => s !== me && !clan.includes(s) && !spared.includes(s));
@@ -187,7 +205,7 @@ function imagine(v, honest, liars, rng) {
   const roles = seats.map((s) => {
     const art = s === me ? v.art : v.arts.includes(s) ? v.relics[any(v.relics.length)] : null;
     if (art && ARTIFACTS[art].role) return ARTIFACTS[art].role;
-    return bitten === s ? 'vampire' : s === me && v.turned ? v.turned : played(at[s]);
+    return bitten === s ? 'vampire' : played(at[s]);
   });
   const blood = roles.some((id) => VAMPIRE_IDS.includes(id));
   const camps = roles.map((id) => (id === 'renfield' && !blood ? 'village' : campOf(id)));
@@ -217,23 +235,22 @@ function invention({ seat, role, facts }, before, deck) {
 
 /**
  * Ce que chacun peut bien être, aux yeux d'un joueur, ou d'un simple témoin si me est null.
- * v : { pub, me, card, art, facts, claims, trust } ; trust : les sièges à qui l'on accorde le bénéfice du doute. Retourne { camps, monster, calm } : camps[s] les chances de chaque camp,
- * monster[s] celles que s soit un Loup-Garou ou un Vampire, calm celles qu'il n'y ait aucun monstre autour de la table.
+ * v : { pub, me, card, art, facts, claims, trust } ; trust : les sièges à qui l'on accorde le bénéfice du doute.
+ * Retourne { camps, monster, faith, calm } : camps[s] les chances de chaque camp, monster[s] celles que s soit un Loup-Garou ou un Vampire,
+ * faith[s] celles que son annonce soit vraie, calm celles qu'il n'y ait aucun monstre autour de la table.
  */
 export function think({ pub, me = null, card, art, facts = [], claims, trust = [] }, rng, tries = 700) {
   const { deck, players, arts, steps, shown } = pub;
   const n = players.length;
   const rank = Object.fromEntries(steps.map(({ id }, i) => [id, i]));
   const date = (by, list) => list.map((f) => ({ ...f, by, when: rank[f.step] }));
-  const turned = facts.some((f) => f.step === 'chasseurfantomes') && selfRole({ me, card, facts });
   const v = {
     n, me, card, art, arts, deck, rank, trust,
-    turned: turned && campOf(turned) !== 'village' ? turned : null,
     thief: Math.min(rank.voleur ?? Infinity, rank.sorciere ?? Infinity, rank.gremlin ?? Infinity), // avant lui, aucune carte ne bouge en secret
     known: date(me, [...facts, ...Object.entries(shown).map(([s, role]) => ({ step: 'divinateur', k: 'seat', seat: Number(s), role }))]),
     relics: Object.keys(ARTIFACTS).filter((a) => (a !== 'griffe' || WOLF_IDS.some((id) => deck[id])) && (a !== 'morsure' || VAMPIRE_IDS.some((id) => deck[id]))),
   };
-  const others = claims.flatMap((c, i) => (c.seat === me ? [] : [{ ...c, facts: date(c.seat, c.facts), odds: invention(c, claims.slice(0, i), deck) }]));
+  const others = claims.flatMap((c, i) => (c.seat === me ? [] : [{ ...c, facts: date(c.seat, c.facts), odds: invention(c, claims.slice(0, i), deck) * 3 ** (c.turns || 0) }]));
 
   // Tous les partages possibles entre francs et menteurs, sans compter plus de menteurs que le paquet n'en explique.
   const evil = Object.keys(deck).reduce((sum, id) => sum + (campOf(id) === 'village' ? 0 : deck[id]), 0);
@@ -244,6 +261,7 @@ export function think({ pub, me = null, card, art, facts = [], claims, trust = [
     if (honest.length + liars.length === others.length && liars.length <= evil + 1) splits.push([honest, liars]);
   }
   const camps = players.map(() => ({ village: 0, wolves: 0, vampires: 0, tanneur: 0, assassin: 0 }));
+  const faith = players.map(() => 0);
   let sum = 0;
   let calm = 0;
   for (const [honest, liars] of splits) {
@@ -252,9 +270,10 @@ export function think({ pub, me = null, card, art, facts = [], claims, trust = [
       if (!night) continue;
       sum += night.weight;
       night.camps.forEach((camp, s) => { camps[s][camp] += night.weight; });
+      for (const c of honest) faith[c.seat] += night.weight;
       if (!night.camps.some((c) => c === 'wolves' || c === 'vampires')) calm += night.weight;
     }
   }
   if (sum) for (const c of camps) for (const k of Object.keys(c)) c[k] /= sum;
-  return { camps, monster: camps.map((c) => c.wolves + c.vampires), calm: sum ? calm / sum : 0 };
+  return { camps, monster: camps.map((c) => c.wolves + c.vampires), faith: faith.map((x) => (sum ? x / sum : 0)), calm: sum ? calm / sum : 0 };
 }

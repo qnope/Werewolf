@@ -80,9 +80,9 @@ function bluff(v, camp, rng) {
   const mates = facts.filter((f) => f.k === 'mate').map((f) => f.seat);
   const open = claims.filter((c) => c.role && c.seat !== me);
   const thumbs = open.filter((c) => c.facts.length && !['francmacon', 'chose', 'copycat'].includes(c.role));
-  // L'Assassin accuse sa cible, et un monstre parfois un innocent. Jamais un vrai joueur : il ne pourrait pas se défendre.
+  // L'Assassin accuse sa cible, et un monstre parfois un innocent. Un vrai joueur, seulement s'il sait leur parler : sinon, il ne pourrait pas se défendre.
   const target = facts.find((f) => f.step === 'assassin' && f.k === 'gave')?.seat;
-  const scapegoats = others(pub, me).filter((s) => players[s].bot && !mates.includes(s) && (target == null || s === target));
+  const scapegoats = others(pub, me).filter((s) => (players[s].bot || claims.some((c) => c.seat === s)) && !mates.includes(s) && (target == null || s === target));
   const prey = target != null || rng() < 0.2 ? pickOne(scapegoats, rng) : undefined;
   const beast = draw(Object.keys(deck).filter(isMonster).map((id) => [id, deck[id]]), rng);
   const frame = prey != null && beast && [{ k: 'seat', seat: prey, role: beast }];

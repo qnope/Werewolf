@@ -1,19 +1,20 @@
 // Les joueurs simulés, conduits par l'appareil du créateur. Module pur, comme le moteur.
 //
 // Ils passent par les mêmes gestes que les vrais joueurs, act() et say(), et ne décident qu'avec ce que leur écran montrerait
-// (voir mind.js). Ils ne comprennent pas ce qu'écrivent les vrais joueurs, seulement leurs propres annonces.
+// (voir mind.js). De ce qu'écrivent les vrais joueurs, ils ne comprennent que les phrases toutes prêtes (voir phrases.js et hear).
 //
-// g.bots : { facts: { siège: [faits de sa nuit] }, claims: [annonces, voir mind.js], calls: [{ by, seat, calm, moved }] votes annoncés,
-//   queue: [sièges qui prendront la parole], replies: [sièges qui ont une réponse à faire, avant les autres],
-//   at: heure du prochain geste ou null, pace: rythme de la conversation, votes: { siège: heure de son vote },
-//   trust: [sièges des vrais joueurs] }
+// g.bots : { claims: [annonces, voir mind.js], calls: [{ by, seat, calm, moved, back }] votes annoncés, ou soutiens (back),
+//   asides: { siège: [faits qu'un vrai joueur dit à part] }, asked: [vrais joueurs à qui l'on a demandé leur carte], queue: [sièges qui prendront la parole],
+//   replies: [{ seat, to }] ceux qui ont une réponse à faire, avant les autres ; to : la phrase d'un vrai joueur, s'il s'agit d'y répondre,
+//   at: heure du prochain geste ou null, pace: rythme de la conversation, votes: { siège: heure de son vote } }
 import { ROLES } from '../data.js';
 import { act, publicView, privateView, readyKey, shuffle } from './engine.js';
-import { say, SAY_MAX } from './chatlog.js';
+import { say, publish, SAY_MAX } from './chatlog.js';
 import { leftOf, others, seats } from './actions.js';
-import { think, observe, deed, selfRole, campOf } from './mind.js';
+import { think, selfRole, campOf } from './mind.js';
 import { statement, sideOf, reason, accuses } from './claims.js';
-import { claimLine, callLine, denyLine, confessLine } from './banter.js';
+import { claimLine, callLine, denyLine, confessLine, askLine, turnLine, viewLine } from './banter.js';
+import { read, truths } from './phrases.js';
 
 // Des prénoms qui vont à tout le monde, puisque le portrait dépend de la place à table.
 const NAMES = ['Camille', 'Alix', 'Sacha', 'Dominique', 'Charlie', 'Maxence', 'Andréa', 'Ange', 'Morgan', 'Noa', 'Éden', 'Loïs'];
@@ -34,8 +35,12 @@ const botsOf = (g) => seats(g).filter((s) => g.players[s].bot);
 /** Ce qu'un joueur simulé a sous les yeux, et rien de plus. */
 function eyes(g, s) {
   const { card, mark, art } = privateView(g, s);
-  const { facts, claims, calls, trust } = g.bots;
-  return { pub: publicView(g), me: s, card, mark, art, facts: facts[s], claims, calls, trust };
+  const { claims, calls, asides } = g.bots;
+  return {
+    pub: publicView(g), me: s, card, mark, art, facts: g.facts[s], calls,
+    claims: claims.map((c) => ({ ...c, facts: [...c.facts, ...(asides[c.seat] || [])] })), asides: Object.values(asides).flat(),
+    trust: seats(g).filter((x) => !g.players[x].bot && !claims.some((c) => c.seat === x)), // un vrai joueur ne sait peut-être pas leur parler : on le ménage
+  };
 }
 
 // ---------- la nuit ----------
@@ -57,30 +62,24 @@ function nightMove({ me, facts }, prompt, step, rng) {
 }
 
 function night(g, s, now, rng) {
-  const facts = g.bots.facts[s];
-  const look = () => observe(facts, publicView(g), privateView(g, s));
-  let moved = false;
-  for (look(); ; look()) {
+  for (let moved = false; ; moved = true) {
     const { prompt } = privateView(g, s);
     if (!prompt || prompt.picked) return moved; // un choix de groupe déjà fait par un autre est respecté
-    const msg = nightMove(eyes(g, s), prompt, g.step, rng);
-    if (!act(g, s, { ...msg, key: prompt.key }, now, rng)) return moved;
-    if (msg.type === 'pick') facts.push(...deed(facts, g.step, s, msg));
-    moved = true;
+    if (!act(g, s, { ...nightMove(eyes(g, s), prompt, g.step, rng), key: prompt.key }, now, rng)) return moved;
   }
 }
 
 // ---------- le vote ----------
-/** Contre qui voter, et à quel point on y croit : { seat, sure, calm }. */
+/** Contre qui voter, et à quel point on y croit : { seat, sure, calm, faith } ; faith[s] : les chances que l'annonce de s soit vraie. */
 export function ballot(v, rng) {
-  const { pub, me, facts, claims, calls, trust, mark } = v;
+  const { pub, me, facts, claims, asides, calls, trust, mark } = v;
   const mind = think(v, rng);
   const camp = Object.entries(mind.camps[me]).reduce((a, b) => (b[1] > a[1] ? b : a))[0];
   const loyal = camp === 'village' && mark !== 'traitre';
   // Un monstre ne dit pas ce qu'il sait : il suit les soupçons de la table.
   const crowd = loyal ? mind : think({ pub, claims, trust }, rng);
-  const told = [...facts, ...claims.flatMap((c) => c.facts)];
-  const voices = (s) => calls.filter((c) => c.seat === s && !c.calm).length; // la sienne comprise : on change rarement d'avis
+  const told = [...facts, ...asides, ...claims.flatMap((c) => c.facts)];
+  const voices = (s) => calls.reduce((sum, c) => sum + (c.seat !== s || c.calm ? 0 : c.back ? -1 : 1), 0); // la sienne comprise : on change rarement d'avis
   const prey = facts.find((f) => f.step === 'assassin' && f.k === 'gave')?.seat;
   const worth = (s) => {
     const risk = 0.5 * mind.camps[s].tanneur + (told.some((f) => f.mark === 'peste' && f.seat === s) ? 0.5 : 0);
@@ -92,7 +91,7 @@ export function ballot(v, rng) {
   };
   const ranked = others(pub, me).map((seat) => ({ seat, sure: worth(seat), tie: rng() * 0.04 })).sort((a, b) => b.sure + b.tie - a.sure - a.tie);
   const calm = loyal && mind.calm * 0.8 > ranked[0].sure;
-  return calm ? { seat: leftOf(pub, me), sure: mind.calm, calm } : { ...ranked[0], calm };
+  return { ...(calm ? { seat: leftOf(pub, me), sure: mind.calm } : ranked[0]), calm, faith: crowd.faith };
 }
 
 // ---------- la conversation ----------
@@ -140,22 +139,64 @@ function reply(g, s, rng, words) {
   if (truth) return truth;
   const mine = claims.find((c) => c.seat === s);
   const caught = claims.find((c) => c.seat !== s && c.facts.some((f) => f.seat === s && accuses(f)));
-  const call = calls.find((c) => c.seat === s && !c.calm);
+  const call = calls.find((c) => c.seat === s && !c.calm && !c.back);
   if ((!caught && !call) || !mine.role || mine.denied) return null;
   mine.denied = true;
   return { text: denyLine({ role: mine.role, by: caught?.seat ?? call.by, moved: !caught && call.moved }, ...words) };
 }
 
-/** Dit contre qui l'on votera, si l'on y croit assez. */
-function accuse(g, s, rng, words) {
-  const v = eyes(g, s);
-  const { seat, sure, calm } = ballot(v, rng);
-  if (sure < 0.25 + rng() * 0.2) return null;
-  const before = v.calls.filter((c) => c.by !== s && (calm ? c.calm : c.seat === seat && !c.calm));
-  const first = calm ? { why: before.length ? 'agree' : 'calm' } : reason(v, seat);
-  const why = before.length && !calm && first.why !== 'saw' && rng() < 0.6 ? { why: 'join', by: before.at(-1).by } : first;
-  return { call: { by: s, seat, calm, moved: first.why === 'moved' || first.why === 'mixed' }, text: callLine({ seat, ...why }, ...words) };
+/** La carte qu'une annonce prête à ce joueur, ou undefined si elle n'en dit rien. */
+function cardOf(s, { seat, facts }) {
+  const taken = facts.some((f) => f.k === 'swap' && f.a === seat && f.b === s) && facts.find((f) => f.k === 'seat' && f.seat === seat);
+  const seen = taken || facts.find((f) => f.seat === s && (f.k === 'seat' || (f.k === 'mate' && f.tag !== 'Pouce levé')));
+  return seen && (seen.role || { 'Franc-maçon': 'francmacon', 'La Chose': 'chose' }[seen.tag] || 'loupgarou');
 }
+
+/** Répond à un vrai joueur, qui vient de l'interroger, de l'accuser, de prendre sa défense ou de parler de sa carte. to : voir hear. */
+function answer(g, s, rng, words, to) {
+  const { by, call, claim, back, ask } = to;
+  if (to.judge === s) return accuse(g, s, rng, words, to);
+  if (back === s) return { text: viewLine({ view: 'thanks', by }, ...words) };
+  const truth = confess(eyes(g, s), rng, words);
+  if (truth) return truth;
+  const mine = g.bots.claims.find((c) => c.seat === s);
+  const card = claim && cardOf(s, claim);
+  if (ask !== s && call?.seat !== s && !card) return null;
+  if (!mine) return announce(g, s, rng, words);
+  if (ask === s) return { text: claimLine(mine, ...words) };
+  if (!mine.role) return null;
+  return { text: card === mine.role ? viewLine({ view: 'confirm', by, role: card }, ...words) : denyLine({ role: mine.role, by, moved: false }, ...words) };
+}
+
+/** Dit contre qui l'on votera, si l'on y croit assez. to : ce que vient de dire un vrai joueur, qui mérite au moins un avis. */
+function accuse(g, s, rng, words, to) {
+  const v = eyes(g, s);
+  const { seat, sure, calm, faith } = ballot(v, rng);
+  const last = v.calls.find((c) => c.by === s);
+  const again = last && last.seat === seat && last.calm === calm;
+  const apt = !to || (to.call?.calm ?? false) === calm && [to.by, to.call?.seat, ...(to.claim?.facts || []).flatMap((f) => [f.seat, f.a, f.b])].includes(seat); // dans le sujet
+  if (apt && !again && sure >= (to?.call ? 0 : 0.25 + rng() * 0.2)) {
+    const before = v.calls.filter((c) => c.by !== s && !c.back && (calm ? c.calm : c.seat === seat && !c.calm));
+    let first = calm ? { why: before.length ? 'agree' : 'calm' } : reason(v, seat);
+    if (!first.why && faith[seat] < 0.1 && v.claims.some((c) => c.seat === seat)) first = { why: 'false' };
+    const why = before.length && !calm && !['saw', 'false'].includes(first.why) && rng() < 0.6 ? { why: 'join', by: before.at(-1).by } : first;
+    const text = callLine({ seat, ...why }, ...words);
+    const turn = last ? `${turnLine(words[1])} ${text}` : text;
+    return { call: { by: s, seat, calm, moved: first.why === 'moved' || first.why === 'mixed' }, text: turn.length <= SAY_MAX ? turn : text };
+  }
+  if (!to) return null;
+  const { by, call } = to;
+  if (!call) return { text: viewLine({ view: faith[by] > 0.6 ? 'believe' : 'doubt', by }, ...words) };
+  if (call.calm) return { text: calm ? callLine({ seat, why: 'agree' }, ...words) : viewLine({ view: 'danger', by }, ...words) };
+  return { text: viewLine({ view: call.seat === seat ? 'same' : 'other', by, seat: call.seat }, ...words) };
+}
+
+/** Le vrai joueur à qui demander sa carte, s'il en reste un qui n'a rien dit, et s'il n'y a pas déjà eu assez de questions. */
+const invite = (g) => {
+  const { asked, claims } = g.bots;
+  return asked.length < botsOf(g).length ? seats(g).find((x) => !g.players[x].bot && !asked.includes(x) && !claims.some((c) => c.seat === x)) : undefined;
+};
+const ask = (g, s, rng, words) => ({ ask: invite(g), text: askLine(invite(g), ...words) });
 
 /** Chacun annonce sa carte, puis dit contre qui il votera. Qui a quelque chose à cacher attend souvent un peu. */
 function openTalk(g, rng) {
@@ -166,20 +207,28 @@ function openTalk(g, rng) {
   bots.at = clock.from + TALK.first * bots.pace;
 }
 
+/** Retient un vote annoncé, ou un soutien : on ne vote que contre une personne à la fois. */
+const cast = (bots, call) => { bots.calls = [...bots.calls.filter((c) => c.by !== call.by || (c.seat !== call.seat && (c.back || call.back))), call]; };
+
 function talk(room, g, now, rng) {
   const { bots } = g;
   if (!bots.queue) { openTalk(g, rng); return true; }
   if (bots.at == null || now < bots.at) return false;
-  const answering = bots.replies.length > 0;
-  const s = answering ? bots.replies.shift() : bots.queue.shift();
-  const turn = answering ? reply : bots.claims.some((c) => c.seat === s) ? accuse : announce;
-  const words = turn(g, s, rng, pen(room, g, rng));
+  const next = bots.replies.shift();
+  const s = next ? next.seat : bots.queue.shift();
+  const spoken = bots.claims.some((c) => c.seat === s);
+  const turn = next?.to ? answer : next ? reply : !spoken ? announce : bots.queue.every((x) => bots.claims.some((c) => c.seat === x)) && invite(g) != null ? ask : accuse;
+  const words = turn(g, s, rng, pen(room, g, rng), next?.to);
   const heard = !!words && say(room, g, g.players[s], words.text);
   if (heard) {
-    if (words.claim) bots.claims = [...bots.claims.filter((c) => c.seat !== s), words.claim];
-    if (words.call) bots.calls.push(words.call);
+    if (words.claim) {
+      bots.claims = [...bots.claims.filter((c) => c.seat !== s), words.claim];
+      if (next && !spoken) bots.queue.splice(bots.queue.indexOf(s), 1); // il a parlé plus tôt que prévu
+    }
+    if (words.call) cast(bots, words.call);
+    if (words.ask != null) { bots.asked.push(words.ask); bots.queue.push(s); } // son tour reviendra
     const named = [words.call, ...(words.claim?.facts || [])].flatMap((f) => (f && !f.calm ? [f.seat, f.a, f.b] : []));
-    bots.replies.push(...new Set(named.filter((x) => x != null && x !== s && g.players[x].bot && !bots.replies.includes(x) && bots.claims.some((c) => c.seat === x))));
+    bots.replies.push(...[...new Set(named)].filter((x) => x != null && x !== s && g.players[x].bot && !bots.replies.some((r) => r.seat === x) && bots.claims.some((c) => c.seat === x)).map((seat) => ({ seat })));
   }
   const more = bots.replies.length + bots.queue.length > 0;
   bots.at = more ? now + (heard ? TALK.pause + TALK.letter * words.text.length : 50) * bots.pace : null;
@@ -212,10 +261,7 @@ function vote(g, now, rng) {
 export function playBots(room, g, now, rng = Math.random) {
   const team = botsOf(g);
   if (!team.length) return false;
-  g.bots ||= {
-    facts: Object.fromEntries(team.map((s) => [s, []])), claims: [], calls: [], queue: null, replies: [], at: null, pace: 1, votes: null,
-    trust: seats(g).filter((s) => !g.players[s].bot), // les vrais joueurs ne peuvent pas se justifier devant eux : on les ménage
-  };
+  g.bots ||= { claims: [], calls: [], asides: {}, asked: [], queue: null, replies: [], at: null, pace: 1, votes: null };
   if (g.phase === 'cards') return team.map((s) => act(g, s, { type: 'ready', key: readyKey(g) }, now, rng)).some(Boolean);
   if (g.phase === 'night') return team.map((s) => night(g, s, now, rng)).some(Boolean);
   if (g.phase === 'day') return talk(room, g, now, rng);
@@ -224,3 +270,38 @@ export function playBots(room, g, now, rng = Math.random) {
 
 /** Heure à laquelle un joueur simulé voudra parler ou voter. */
 export const nextBot = (g) => g.bots?.at ?? Infinity;
+
+/**
+ * Un vrai joueur dit une phrase toute prête : elle est publiée, et les joueurs simulés en tiennent compte, jusque dans leur vote.
+ * Ceux dont elle parle lui répondent, puis un autre donne son avis. Retourne vrai si le message est publié.
+ */
+export function hear(room, g, s, phrase, id, now, rng = Math.random) {
+  const { bots } = g;
+  const said = bots && (g.phase === 'day' || g.phase === 'vote') ? read(phrase, publicView(g), s) : null;
+  if (!publish(room, g, g.players[s], said?.text, id)) return false;
+  const { claim, call, back, ask, facts } = said;
+  if (facts) bots.asides[s] = [...(bots.asides[s] || []).filter((f) => f.step !== facts[0].step), ...facts];
+  if (claim) {
+    const before = bots.claims.find((c) => c.seat === s);
+    const turns = (before?.turns || 0) + (before && before.role !== claim.role ? 1 : 0);
+    bots.claims = [...bots.claims.filter((c) => c !== before), { seat: s, ...claim, turns }];
+  }
+  if (call) cast(bots, { by: s, moved: false, ...call });
+  if (back != null) cast(bots, { by: s, seat: back, calm: false, back: true });
+  if (g.phase !== 'day') return true;
+  const named = [ask, back, call && !call.calm ? call.seat : null, ...(claim?.facts || facts || []).flatMap((f) => [f.seat, f.a, f.b])];
+  const team = botsOf(g).filter((x) => named.includes(x));
+  const free = botsOf(g).filter((x) => !team.includes(x) && bots.claims.some((c) => c.seat === x));
+  const judge = claim || call ? free.find((x) => claim && bots.claims.some((c) => c.seat === x && c.role === claim.role)) ?? shuffle(free, rng)[0] : undefined;
+  const to = { by: s, call, back, ask, judge, claim: claim && { seat: s, ...claim } };
+  const answers = team.concat(judge ?? []).map((seat) => ({ seat, to }));
+  bots.replies.push(...answers);
+  if (answers.length) bots.at = Math.max(bots.at ?? 0, now + TALK.pause * bots.pace);
+  return true;
+}
+
+/** Les phrases qu'un vrai joueur trouve déjà remplies : sa nuit telle qu'elle s'est passée, ou rien s'il joue contre le Village. */
+export function hints(g, s) {
+  const v = eyes(g, s);
+  return sideOf(v) === 'village' ? truths(v) : { carte: { k: 'carte' } };
+}
