@@ -66,6 +66,30 @@
           }
         },
 
+        // Qui est au vocal, et si son micro est ouvert. « id » change à chaque entrée au vocal.
+        "mics": {
+          ".read": "auth != null && root.child('games/' + $code + '/players/' + auth.uid).exists()",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && (!newData.exists() || root.child('games/' + $code + '/players/' + auth.uid).exists())",
+            ".validate": "newData.hasChildren(['id', 'on'])",
+            "id": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "on": { ".validate": "newData.isBoolean()" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        // La mise en relation pour le vocal : chacun écrit dans la boîte de l'autre, que lui seul peut lire et vider.
+        "calls": {
+          "$to": {
+            ".read": "auth != null && auth.uid === $to",
+            ".write": "auth != null && auth.uid === $to && !newData.exists()",
+            "$from": {
+              ".write": "auth != null && auth.uid === $from && root.child('games/' + $code + '/players/' + $from).exists() && root.child('games/' + $code + '/players/' + $to).exists()",
+              ".validate": "newData.isString() && newData.val().length <= 12000"
+            }
+          }
+        },
+
         // L'état complet de la partie, pour que le créateur puisse la reprendre après une coupure.
         "secret": {
           ".read": "auth != null && root.child('games/' + $code + '/meta/host').val() === auth.uid",
