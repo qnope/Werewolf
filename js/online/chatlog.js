@@ -28,16 +28,18 @@ export function gag(phase, art) {
  * id : numéro donné par le téléphone qui écrit, toujours plus grand, pour ne pas publier deux fois un message reçu de nouveau ;
  * inutile pour un joueur conduit par le créateur lui-même. Retourne vrai si le message est publié.
  */
-export function say(room, g, player, text, id) {
+export const say = (room, g, player, text, id) => publish(room, g, player, cleanSay(text), id);
+
+/** La même chose, pour un texte écrit chez le créateur, sans limite de longueur. */
+export function publish(room, g, player, text, id) {
   const { list, last } = room.chat;
   if (id !== undefined) {
     if (!Number.isSafeInteger(id) || id <= (last[player.id] || 0)) return false;
     last[player.id] = id;
   }
-  const clean = cleanSay(text);
   const seat = g ? g.players.findIndex((p) => p.id === player.id) : -1;
-  if (!clean || gag(g?.phase, g?.art[seat])) return false;
-  list.push({ n: (list.at(-1)?.n || 0) + 1, by: player.id, who: player.name, text: clean, round: room.round, id });
+  if (!text || gag(g?.phase, g?.art[seat])) return false;
+  list.push({ n: (list.at(-1)?.n || 0) + 1, by: player.id, who: player.name, text, round: room.round, id });
   while (JSON.stringify(list).length > LOG_JSON_MAX) list.shift();
   return true;
 }

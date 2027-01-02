@@ -6,6 +6,7 @@ import { ROLES, WOLF_IDS, VAMPIRE_IDS } from '../data.js';
 import { buildSequence, makeContext, totalCards, MIN_PLAYERS, MAX_PLAYERS } from '../sequence.js';
 import { intonate } from '../voice.js';
 import { ACTIONS, ask, seats, others, nameOf, roleName } from './actions.js';
+import { observe, deed } from './mind.js';
 import { outcome } from './outcome.js';
 import { TALE } from './tale.js';
 
@@ -131,6 +132,7 @@ export function newGame({ round, players, deck, settings, pace = 1 }, now, rng =
     votes: Array(n).fill(null),
     steps: nightSteps(deck), awake: [], pack: null, held: null,
     priv: Array.from({ length: n }, blankPrivate),
+    facts: Array.from({ length: n }, () => []), // ce que chacun retient de sa nuit, en faits (voir mind.js)
     story: [], result: null,
   };
   g.first.forEach((role, s) => g.priv[s].log.push({ step: 'cartes', text: `Ta carte de départ : ${roleName(role)}.` }));
@@ -156,12 +158,24 @@ function openStep(g, now, rng) {
   g.awake = awake;
   awake.forEach((s) => action.open(g, s, awake, rng));
   action.aside?.(g, awake);
+  witness(g);
   afraid.forEach((s) => {
     const text = 'La peur te cloue au lit : tu n’ouvres pas les yeux.';
     g.priv[s].note = text;
     g.priv[s].log.push({ step: g.step, text });
     g.story.push({ step: g.step, text: `La marque de Peur retient ${nameOf(g, s)} (${roleName(g.role[s])}) au fond de son lit.` });
   });
+}
+
+/** Chacun retient ce que la table lui montre en ce moment. */
+const witness = (g) => seats(g).forEach((s) => observe(g.facts[s], publicView(g), privateView(g, s)));
+
+/** Applique le choix d'un joueur, qui s'en souviendra. */
+function choose(g, s, choice, rng) {
+  const { step } = g;
+  ACTIONS[step].pick(g, s, choice, rng);
+  g.facts[s].push(...deed(g.facts[s], step, s, choice));
+  witness(g);
 }
 
 const sample = (list, n, rng) => shuffle([...list], rng).slice(0, n);
@@ -175,7 +189,10 @@ function closeStep(g, rng) {
       const open = g.awake.map((s) => g.priv[s].prompt).find((p) => p?.live);
       if (open) {
         const target = open.picked?.targets[0] ?? sample(open.modes[0].from, 1, rng)[0];
-        if (!open.picked) g.awake.forEach((s) => late(g, s));
+        if (!open.picked) {
+          g.awake.forEach((s) => { late(g, s); g.priv[s].prompt.picked = { mode: open.modes[0].id, targets: [target] }; });
+          witness(g);
+        }
         action.settle(g, g.awake, target, rng);
       }
     }
@@ -183,7 +200,7 @@ function closeStep(g, rng) {
       for (let p = g.priv[s].prompt; p && !p.live && !p.skip; p = g.priv[s].prompt) {
         const mode = p.modes[0];
         late(g, s);
-        action.pick(g, s, { mode: mode.id, targets: sample(mode.from, mode.n, rng) }, rng);
+        choose(g, s, { mode: mode.id, targets: sample(mode.from, mode.n, rng) }, rng);
       }
       if (g.priv[s].prompt?.skip) tellIdle(g, s);
     }
@@ -312,9 +329,10 @@ export function act(g, s, msg, now, rng = cryptoRandom) {
   }
   if (p.live) { // choix commun : il s'affiche chez tous ceux qui sont éveillés
     for (const x of g.awake) if (g.priv[x].prompt?.live) g.priv[x].prompt.picked = { mode: mode.id, targets: [...targets], by: s };
+    witness(g);
     return true;
   }
-  action.pick(g, s, { mode: mode.id, targets: [...targets] }, rng);
+  choose(g, s, { mode: mode.id, targets: [...targets] }, rng);
   return true;
 }
 
