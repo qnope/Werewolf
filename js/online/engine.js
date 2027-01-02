@@ -6,7 +6,7 @@ import { ROLES, WOLF_IDS, VAMPIRE_IDS } from '../data.js';
 import { buildSequence, makeContext, totalCards, MIN_PLAYERS, MAX_PLAYERS } from '../sequence.js';
 import { intonate } from '../voice.js';
 import { ACTIONS, ask, seats, others, nameOf, roleName } from './actions.js';
-import { observe, deed } from './mind.js';
+import { observe, deed, selfRole } from './mind.js';
 import { outcome } from './outcome.js';
 import { TALE } from './tale.js';
 
@@ -243,8 +243,10 @@ function openVote(g, now) {
   const text = inDeck(WOLF_IDS) && inDeck(VAMPIRE_IDS)
     ? 'Qui faut-il éliminer, en secret ? Si les trois camps sont à table, les deux plus désignés meurent.'
     : 'Qui faut-il éliminer ? Ton vote reste secret jusqu’à ce que tout le monde ait voté.';
+  // Le Garde du corps sauve qui il pointe : on le rappelle à qui pense l'être, sans rien lui apprendre de sa nuit.
+  const guard = (s) => selfRole({ me: s, card: g.first[s], art: g.priv[s].art, facts: g.facts[s] }) === 'gardeducorps';
   seats(g).forEach((s) => ask(g, s, {
-    text,
+    text: guard(s) ? 'Garde du corps, qui veux-tu protéger ? La personne que tu pointes ne peut pas mourir, et ton choix reste secret jusqu’à la fin du vote.' : text,
     modes: [{ id: 'vote', zone: 'seat', from: others(g, s), n: 1 }], live: true,
   }));
 }

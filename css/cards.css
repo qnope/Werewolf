@@ -34,3 +34,16 @@
 .sheet section .btn { align-self: flex-start; }
 .sheet-actions { position: sticky; bottom: 0; display: flex; margin: 0 -20px; padding: 14px 20px 18px; background: linear-gradient(to top, var(--bg-2) 80%, transparent); }
 .sheet-actions .btn { flex: 1; }
+
+/* ---------- scénarios ---------- */
+.players { flex: none; display: flex; align-items: center; gap: 8px; }
+.players .icon-btn { font-size: 1.4rem; line-height: 1; }
+.players .icon-btn:disabled { opacity: .3; cursor: default; }
+.players [hidden] { display: none; }
+.scenarios { display: flex; flex-direction: column; gap: 10px; padding-bottom: 20px; }
+.scenarios .team-title { margin-top: 8px; font-size: .8rem; color: var(--team); }
+.team-none { --team: var(--muted); }
+.counts { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; }
+.counts button { min-height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); font-weight: 700; font-variant-numeric: tabular-nums; }
+.counts button[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); }
+.pick-text .pick-facts { color: var(--gold); }

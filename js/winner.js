@@ -15,7 +15,8 @@ export const WINNERS = {
  * config : {
  *   mode: 'classic' | 'epic',            // épique = Village contre Loups-Garous contre Vampires
  *   monsters: 'wolves' | 'vampires' | 'monsters', // camp des monstres en partie classique
- *   hunter, love, assassin, tanner: bool // éléments présents dans la partie
+ *   hunter, love, assassin, tanner: bool, // éléments présents dans la partie
+ *   guard, master: bool                  // Garde du corps, Maître : on rappelle qui ne peut pas mourir
  * }
  */
 export function defaultConfig(over = {}) {
@@ -27,7 +28,7 @@ export function configFromSelection(selection) {
   const any = Object.values(selection || {}).some((n) => n > 0);
   if (!any) return defaultConfig();
   const wolves = ['loupgarou', 'loupreveur', 'loupalpha', 'loupshaman'].some(has);
-  const vampires = ['vampire', 'comte'].some(has); // Renfield sans Vampire est du Village : il ne fait pas un clan
+  const vampires = ['vampire', 'maitre', 'comte'].some(has); // Renfield sans Vampire est du Village : il ne fait pas un clan
   return {
     mode: wolves && vampires ? 'epic' : 'classic',
     monsters: wolves && !vampires ? 'wolves' : vampires && !wolves ? 'vampires' : 'monsters',
@@ -35,10 +36,18 @@ export function configFromSelection(selection) {
     love: has('cupidon'),
     assassin: has('assassin'),
     tanner: has('tanneur') || has('conservateur'), // le Gourdin du Tanneur, un des artefacts, en crée un
+    guard: has('gardeducorps'),
+    master: has('maitre'),
   };
 }
 
 const MONSTER_NAME = { wolves: 'Loup-Garou', vampires: 'Vampire', monsters: 'Loup-Garou ou un Vampire' };
+
+/** Rappel des rôles qui sauvent quelqu'un du vote, s'il y en a. */
+function shields({ guard, master }) {
+  const rules = [guard && 'Garde du corps : le joueur qu’il pointe ne peut pas mourir.', master && 'Maître : il ne peut pas mourir si un autre Vampire le pointe.'].filter(Boolean);
+  return rules.length ? `${rules.join(' ')} Le joueur suivant meurt à sa place, s’il a au moins deux voix.` : '';
+}
 
 export function start(config) {
   const state = {
@@ -49,6 +58,7 @@ export function start(config) {
     hunterDead: false,
     loveDead: false,
     extra: [],
+    shields: shields(config),
     winners: null,
   };
   return settle(state, config);
@@ -80,7 +90,7 @@ export function view(s) {
     case 'epicMonstersOut': return { type: 'question', text: 'Toutes les cartes d’une équipe de monstres (Loups-Garous ou Vampires) sont-elles au milieu de la table ?', hint: 'Bataille épique : Village contre Loups-Garous contre Vampires.' };
     case 'epicVillageOut': return { type: 'question', text: 'Toutes les cartes de l’équipe du Village sont-elles au milieu de la table ?' };
     case 'epicTwoDie': return { type: 'info', text: 'Deux personnages meurent : les deux joueurs les plus désignés.' };
-    case 'start': return { type: 'question', text: 'Est-ce qu’au moins un personnage est mort ?' };
+    case 'start': return { type: 'question', text: 'Est-ce qu’au moins un personnage est mort ?', hint: s.shields };
     case 'anyMonsterAlive':
     case 'anyMonsterLeft': return { type: 'question', text: `Au moins un joueur est un ${m} ?` };
     case 'hunter': return { type: 'question', text: 'Le Chasseur est mort ?', hint: s.loveDead ? 'En comptant l’amoureux qui vient de mourir.' : '' };

@@ -535,6 +535,110 @@ test('bataille épique sans Village à table : un seul mort, et chacun chasse l�
   assert.deepEqual(r.winners, ['wolves']);
 });
 
+test('Garde du corps : qui il pointe ne meurt pas, et les suivants meurent à sa place s’ils ont au moins deux voix', () => {
+  const hands = ['gardeducorps', 'loupgarou', 'villageois', 'villageois', 'villageois'];
+  const next = vote(deal(hands), [2, 2, 1, 2, 1]);
+  assert.deepEqual(next.saved, [{ seat: 2, by: 0, why: 'garde' }]);
+  assert.deepEqual(next.deaths, [{ seat: 1, why: 'vote', instead: true }]);
+  assert.deepEqual(next.winners, ['village']);
+  const nobody = vote(deal(hands), [2, 2, 3, 2, 2]);
+  assert.deepEqual(nobody.deaths, [], 'une seule voix ne suffit pas');
+  assert.equal(nobody.saved.length, 1);
+  assert.deepEqual(nobody.winners, ['wolves']);
+  const tie = vote(deal(hands), [2, 2, 1, 1, 3]);
+  assert.deepEqual(tie.deaths, [{ seat: 1, why: 'vote' }], 'à égalité, seul l’autre meurt');
+  const wolf = vote(deal(hands), [1, 2, 1, 1, 1]);
+  assert.deepEqual([wolf.saved.map((x) => x.seat), wolf.deaths], [[1], []], 'il sauve même un Loup-Garou');
+  const useless = vote(deal(hands), [3, 2, 1, 1, 1]);
+  assert.deepEqual([useless.saved, dead(useless)], [[], [1]], 'personne n’en voulait à son protégé');
+  const calm = vote(deal(hands), [1, 2, 3, 4, 0]);
+  assert.deepEqual([calm.saved, calm.deaths], [[], []], 'une voix chacun : il n’y avait personne à sauver');
+});
+
+test('Garde du corps : son pouvoir suit sa carte, survit à une morsure et se perd avec un artefact', () => {
+  const votes = [2, 2, 1, 2, 1];
+  const place = (art) => {
+    const g = to(deal(['gardeducorps', 'loupgarou', 'villageois', 'conservateur', 'villageois']), 'conservateur');
+    pick(g, 3, [0]);
+    g.art[0] = art;
+    return dead(vote(g, votes));
+  };
+  assert.deepEqual(place('blason'), [2], 'devenu simple Villageois, il ne protège plus');
+  assert.deepEqual(place('honte'), [1], 'la Cape ne change pas le rôle');
+  const bitten = to(deal(['gardeducorps', 'vampire', 'villageois', 'villageois', 'villageois']), 'vampires');
+  pick(bitten, 1, [0]);
+  const r = vote(bitten, votes);
+  assert.deepEqual([dead(r), r.players[0].team], [[1], 'vampires']);
+  const copy = to(deal(['copycat', 'loupgarou', 'villageois', 'villageois', 'villageois'], ['gardeducorps', 'villageois', 'villageois']), 'copycat');
+  pick(copy, 0, [0]);
+  assert.deepEqual(dead(vote(copy, votes)), [1], 'un Copycat protège aussi');
+  const moved = to(deal(['gardeducorps', 'loupgarou', 'villageois', 'voleur', 'villageois']), 'voleur');
+  pick(moved, 3, [0]);
+  assert.deepEqual(vote(moved, [1, 2, 1, 1, 2]).saved.map((x) => x.by), [3], 'le Voleur a pris la carte, et le pouvoir avec');
+});
+
+test('Maître : il ne meurt pas si un autre Vampire le pointe', () => {
+  const play = (votes, hands = ['maitre', 'vampire', 'villageois', 'villageois', 'villageois']) => {
+    const g = to(deal(hands), 'vampires');
+    assert.deepEqual(g.awake, [0, 1], 'il se réveille avec le clan');
+    pick(g, 0, [2]);
+    return vote(g, votes);
+  };
+  const clan = play([3, 0, 0, 0, 1]);
+  assert.deepEqual([clan.saved, clan.deaths, clan.winners], [[{ seat: 0, by: 1, why: 'maitre' }], [], ['vampires']]);
+  assert.deepEqual(play([1, 3, 0, 0, 0]).saved, [{ seat: 0, by: 2, why: 'maitre' }], 'une personne mordue est du clan');
+  assert.deepEqual(play([3, 0, 3, 0, 0]).deaths, [{ seat: 3, why: 'vote', instead: true }]);
+  const alone = play([1, 3, 3, 0, 0]);
+  assert.deepEqual([alone.saved, dead(alone)], [[], [0, 3]], 'les voix du Village ne le protègent pas');
+  const servant = play([1, 3, 1, 0, 0, 0], ['maitre', 'vampire', 'villageois', 'renfield', 'villageois', 'villageois']);
+  assert.deepEqual(dead(servant), [0], 'Renfield n’est pas un Vampire');
+  const art = to(deal(['maitre', 'vampire', 'conservateur', 'villageois', 'villageois']), 'vampires');
+  pick(art, 0, [3]);
+  to(art, 'conservateur');
+  pick(art, 2, [0]);
+  art.art[0] = 'morsure';
+  assert.deepEqual(dead(vote(art, [1, 0, 0, 0, 1])), [0], 'simple Vampire : plus de protection');
+});
+
+test('un joueur protégé échappe aussi au Chasseur, mais pas à l’amour', () => {
+  const r = vote(deal(['chasseur', 'gardeducorps', 'loupgarou', 'villageois', 'villageois']), [2, 2, 0, 0, 0]);
+  assert.deepEqual(dead(r), [0]);
+  assert.deepEqual(r.shots, [{ by: 0, seat: 2 }]);
+  assert.deepEqual(r.saved, [{ seat: 2, by: 1, why: 'garde', shot: true }]);
+  const g = to(deal(['gardeducorps', 'cupidon', 'loupgarou', 'villageois', 'villageois']), 'cupidon');
+  pick(g, 1, [2, 3]);
+  assert.deepEqual(vote(g, [3, 2, 1, 2, 2]).deaths, [{ seat: 2, why: 'vote' }, { seat: 3, why: 'amour', by: 2 }]);
+});
+
+test('bataille épique : une place protégée laisse mourir la suivante', () => {
+  const play = (votes) => {
+    const g = to(deal(['gardeducorps', 'maitre', 'loupgarou', 'villageois', 'voyante', 'villageois', 'villageois', 'villageois', 'villageois', 'villageois']), 'vampires');
+    pick(g, 1, [9]);
+    return vote(g, votes);
+  };
+  const first = play([3, 3, 3, 2, 3, 2, 2, 4, 4, 5]);
+  assert.deepEqual(first.counts, [0, 0, 3, 4, 2, 1, 0, 0, 0, 0]);
+  assert.deepEqual([first.saved.map((x) => x.seat), dead(first)], [[3], [2, 4]], 'la deuxième place, et la troisième au lieu de la première');
+  const second = play([2, 3, 3, 2, 3, 2, 3, 4, 4, 5]);
+  assert.deepEqual([second.saved.map((x) => x.seat), dead(second)], [[2], [3, 4]]);
+  const both = play([3, 4, 3, 1, 3, 1, 3, 1, 2, 1]);
+  assert.deepEqual(both.counts, [0, 4, 1, 4, 1, 0, 0, 0, 0, 0]);
+  assert.deepEqual([both.saved.map((x) => [x.seat, x.why]), both.deaths], [[[1, 'maitre'], [3, 'garde']], []], 'les deux premiers sauvés, et personne d’autre n’a deux voix');
+});
+
+test('au vote, seul celui qui pense être le Garde du corps se voit rappeler son pouvoir', () => {
+  const g = to(deal(['gardeducorps', 'gremlin', 'loupgarou', 'villageois']), 'gremlin');
+  pick(g, 1, [0, 3]);
+  to(g, 'vote');
+  assert.match(prompt(g, 0).text, /qui veux-tu protéger/, 'il ignore qu’on lui a pris sa carte');
+  for (const s of [1, 2, 3]) assert.match(prompt(g, s).text, /^Qui faut-il éliminer/, 'et le nouveau l’ignore aussi');
+  assert.ok(!JSON.stringify(publicView(g)).includes('protéger'));
+  const h = to(deal(['gardeducorps', 'conservateur', 'loupgarou', 'villageois']), 'conservateur');
+  pick(h, 1, [0]);
+  h.art[0] = 'blason';
+  assert.doesNotMatch(prompt(to(h, 'vote'), 0).text, /protéger/, 'il sait que l’artefact l’a changé');
+});
+
 test('Tanneur : gagne en mourant, et prive les Loups-Garous de victoire', () => {
   const r = vote(deal(['tanneur', 'loupgarou', 'villageois']), [1, 0, 0]);
   assert.deepEqual(r.winners, ['tanneur']);

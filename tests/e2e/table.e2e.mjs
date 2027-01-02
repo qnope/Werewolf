@@ -1,5 +1,5 @@
 // L'écran de jeu en ligne, branché sur le vrai moteur mais sans réseau :
-// chacun des 28 rôles joue une partie entière, du bout du doigt, et l'histoire va jusqu'au dénouement.
+// chacun des 30 rôles joue une partie entière, du bout du doigt, et l'histoire va jusqu'au dénouement.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';

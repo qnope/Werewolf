@@ -308,6 +308,19 @@ const SCENES = {
       hair: hairPeak('#15131c'),
       face: both(`<path d="M29.5 44l3.5 1v7z" fill="#e9e5f1"/>`) + `<path d="M55.5 59.5q.8 2.2 0 3.4-.8-1.2 0-3.4z" fill="#c2213a"/><path d="M36 52q2 3 1 7M64 52q-2 3-1 7" stroke="#8d86a6" stroke-width=".8" fill="none" opacity=".6"/>` })],
 
+  maitre: ['vampires', (u) => sky(u) + bricks('#000', 0.34) + at(10, 20, 0.42, bat(), -8) + at(91, 15, 0.34, bat(), 12) + candle(9, 62, 1.2) + candle(91, 62, 1.2)
+    + `<path d="M18 104V38q0-25 32-36 32 11 32 36v66z" fill="#1d070d"/><path d="M18 104V38q0-25 32-36 32 11 32 36v66z" fill="none" stroke="url(#${u}gold)" stroke-width="2.6"/><path d="M25 104V41q0-20 25-29 25 9 25 29v63z" fill="#8a1a2c"/><path d="M25 104V41q0-20 25-29 25 9 25 29v63z" fill="url(#${u}lit)"/>`
+    + dots([[31, 44, 1.1], [69, 44, 1.1], [31, 58, 1.1], [69, 58, 1.1], [31, 72, 1.1], [69, 72, 1.1]], '#e2bf5e') + crease('M31 44l7 7-7 7 7 7-7 7M69 44l-7 7 7 7-7 7 7 7', 0.3, 0.8)
+    + `<circle cx="18" cy="39" r="3.4" fill="url(#${u}gold)"/><circle cx="82" cy="39" r="3.4" fill="url(#${u}gold)"/>`
+    + person(u, { skin: '#d6d9cd', shade: '#a3a898', top: '#1a1017', mouth: 'fangs', eyes: 'glow', iris: '#ffb02e', brows: 'none', noEars: true,
+      back: both(`<path d="M37 53L19 27q-2 18 15 31z" fill="#d6d9cd"/><path d="M34 51L23 35q0 11 11 19z" fill="#a8707c" opacity=".7"/>`)
+        + both(`<path d="M9 104L17 56q5 12 21 22l-6 26z" fill="#15090f"/><path d="M17 56q5 12 21 22l-3 4Q20 74 15 66z" fill="#c2213a"/>`),
+      cloth: `<path d="M30 82l20 22 20-22 6 22H24z" fill="#3a0d18"/>` + crease('M24 88q3 8 3 16M76 88q-3 8-3 16', 0.35),
+      collar: `<path d="M33 79q17 17 34 0" stroke="url(#${u}gold)" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M50 86l6 6-6 8-6-8z" fill="url(#${u}gold)"/><path d="M50 88.5l3.6 3.7-3.6 5-3.6-5z" fill="#e0304a"/><path d="M50 88.5l3.6 3.7H50z" fill="#fff" opacity=".4"/>`,
+      face: both(`<path d="M37 41.5q5-3 10.5 1" stroke="#4b4f45" stroke-width="2.4" fill="none" stroke-linecap="round"/>`)
+        + `<path d="M43 35q7-2.2 14 0M44.5 32q5.5-1.6 11 0" stroke="#a3a898" stroke-width=".9" fill="none"/><path d="M37.5 51q1 5 4 8M62.5 51q-1 5-4 8M38 47.5l-3 1.5M62 47.5l3 1.5" stroke="#8d927f" stroke-width=".9" fill="none" stroke-linecap="round"/>`,
+      hat: `<path d="M32 29L29 9l10.5 8L50 5l10.5 12L71 9l-3 20q-18-6.5-36 0z" fill="url(#${u}gold)"/><path d="M32 29L29 9l10.5 8L50 5l10.5 12L71 9l-3 20q-18-6.5-36 0z" fill="url(#${u}lit)"/><path d="M31.5 25.5q18.5-6.5 37 0l-.5 4q-18-6.5-36 0z" fill="#8f6a17"/><path d="M50 15l3 4-3 4-3-4z" fill="#e0304a"/><circle cx="39.5" cy="21.5" r="1.7" fill="#e0304a"/><circle cx="60.5" cy="21.5" r="1.7" fill="#e0304a"/><circle cx="29" cy="8.5" r="2" fill="#f8eec2"/><circle cx="50" cy="4.5" r="2.2" fill="#f8eec2"/><circle cx="71" cy="8.5" r="2" fill="#f8eec2"/>` })],
+
   comte: ['vampires', (u) => sky(u) + bricks('#000', 0.28) + gothicWindow(u, 50, 40, 2.1) + curtains('#6b1020', '#3a0810') + candle(14, 64, 1.2) + candle(86, 64, 1.2)
     + `<rect x="10.5" y="77" width="7" height="3" rx="1" fill="url(#${u}gold)"/><rect x="82.5" y="77" width="7" height="3" rx="1" fill="url(#${u}gold)"/>`
     + person(u, { skin: '#dedbe8', shade: '#b3aec6', top: '#221528', mouth: 'fangs', eyes: 'sly', iris: '#c2213a', brows: 'raised', browColor: '#d8d5e2',
@@ -632,6 +645,17 @@ const SCENES = {
       hat: `<path d="M22 35q28-11 56 0l-3 4.5q-25-9-50 0z" fill="#3d5230"/><path d="M33 33.5c0-13 6-18 17-18s17 5 17 18q-17-5-34 0z" fill="#4f6a3e"/><path d="M33 33.5c0-13 6-18 17-18s17 5 17 18q-17-5-34 0z" fill="url(#${u}lit)"/><path d="M33.5 31.5q16.5-5 33 0l-.5-4.5q-16-4-32 0z" fill="#8a5a2a"/><circle cx="50" cy="28" r="1.6" fill="url(#${u}gold)"/><path d="M44 19q6-3 12 0" stroke="#000" stroke-width=".7" fill="none" opacity=".25"/>`
         + at(65, 29, 0.62, feather('#e8476a', '#ffd0d8'), 24) + at(63, 29, 0.42, feather('#f0c64a'), 44),
       front: `<g transform="rotate(16 14 70)"><rect x="12.5" y="20" width="3" height="52" rx="1.3" fill="#3a3a44"/><path d="M13.3 20v52" stroke="#fff" stroke-width=".6" opacity=".35"/><rect x="11.5" y="18" width="5" height="3" rx="1" fill="#15131c"/><path d="M10 70h8l3 34H8z" fill="#8a5a2a"/><path d="M10 70h8l3 34H8z" fill="url(#${u}lit)"/><rect x="10.5" y="60" width="7" height="3" fill="#6b7686"/><path d="M14 66q5 2 4 7" stroke="#6b7686" stroke-width="1.2" fill="none"/></g>` })],
+
+  gardeducorps: ['village', (u) => sky(u) + starfield(127, 14, 40) + moon(u, 80, 18, 8) + houses(66, '#123a3c') + hills(72, '#0e2f30', 5) + fog(76, 0.12)
+    + `<path d="M86 104V34" stroke="#5b3a1e" stroke-width="3" stroke-linecap="round"/>` + halo(86, 27, 13, '#ffb73a') + `<path d="M82 36h8l-1.5 5h-5z" fill="#3a3a44"/><path d="M86 14q7 9 3.5 17-3.5 4-7 0-3.5-8 3.5-17z" fill="#ffb73a"/><path d="M86 21q3 5 1.5 9-1.5 2-3 0-1.5-4 1.5-9z" fill="#fff3b0"/>`
+    + person(u, { skin: '#b98560', shade: '#8f6040', top: '#3c4f5e', eyes: 'open', iris: '#3a2a1a', brows: 'angry', browColor: '#2a1d14', mouth: 'flat', lip: '#7a3a30',
+      cloth: both(`<path d="M10 104c0-14 7-22 19-26l9 9-6 17z" fill="#8fa0ad"/><path d="M10 104c0-14 7-22 19-26l9 9-6 17z" fill="url(#${u}lit)"/><path d="M14 92q9-9 21-9M12 99q9-8 21-8" stroke="#4a5a68" stroke-width="1" fill="none"/>`)
+        + `<path d="M36 84h28v20H36z" fill="#5b3a1e"/><path d="M36 84h28v20H36z" fill="url(#${u}lit)"/>` + crease('M43 84v20M57 84v20M36 93h28', 0.3, 0.8),
+      collar: `<path d="M37 76q13 10 26 0l3 8q-16 11-32 0z" fill="#6b7b88"/><path d="M37 76q13 10 26 0l3 8q-16 11-32 0z" fill="url(#${u}lit)"/>` + dots([[40, 82.5, 0.8], [50, 86, 0.8], [60, 82.5, 0.8]], '#e2bf5e'),
+      face: dots([[39, 58, 0.5], [41, 61, 0.5], [44, 63.5, 0.5], [47, 65, 0.5], [50, 65.5, 0.5], [53, 65, 0.5], [56, 63.5, 0.5], [59, 61, 0.5], [61, 58, 0.5], [46, 62, 0.5], [54, 62, 0.5], [50, 63, 0.5]], '#2a1d14', 0.7)
+        + `<path d="M37.5 50l5 6.5" stroke="#e3b594" stroke-width="1.2" stroke-linecap="round"/>`,
+      hat: `<path d="M31 47C28 24 38 15 50 15s22 9 19 32l-5-1c0-5-2-8-5-9H41c-3 1-5 4-5 9z" fill="#8fa0ad"/><path d="M31 47C28 24 38 15 50 15s22 9 19 32l-5-1c0-5-2-8-5-9H41c-3 1-5 4-5 9z" fill="url(#${u}lit)"/><path d="M35.5 38.5q14.5-6 29 0l-.5-4q-14-5.5-28 0z" fill="url(#${u}gold)"/><path d="M48 15.5h4V36h-4z" fill="#6b7b88"/>` + dots([[38.5, 36, 0.8], [44, 34.6, 0.8], [56, 34.6, 0.8], [61.5, 36, 0.8]], '#8f6a17') + shine('M36 30q2-8 8-11', 0.5),
+      front: at(27, 84, 1, `<path d="M-17-19q17-7 34 0v15q0 17-17 26-17-9-17-26z" fill="url(#${u}gold)"/><path d="M-14-16.5q14-5.5 28 0v12.5q0 14-14 22-14-8-14-22z" fill="#2f7f78"/><path d="M0-19.2V18q14-8 14-22v-12.5Q7-19.2 0-19.2z" fill="#000" opacity=".16"/><path d="M-14-16.5q14-5.5 28 0v12.5q0 14-14 22-14-8-14-22z" fill="url(#${u}lit)"/>` + at(0, -1, 0.95, heart('#f4f1ea')) + dots([[-14.5, -14, 0.9], [14.5, -14, 0.9], [-13, 3, 0.9], [13, 3, 0.9], [0, 19, 0.9]], '#8f6a17'), -6) })],
 
   tanneur: ['solo', (u) => sky(u) + hills(72, '#3a260c', 5)
     + `<g stroke="#2a1a08" stroke-width="2.2" stroke-linecap="round"><path d="M4 100V30M40 100V30M2 32h40M62 100V36M98 100V36M60 38h40"/></g>`

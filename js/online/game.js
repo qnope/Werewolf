@@ -295,16 +295,20 @@ export class Game {
   /** Tirs des Chasseurs éliminés : ils restent fléchés sur la table jusqu'à la manche suivante. */
   _shots() { return (this.pub.result.shots || []).filter((x) => x.seat != null); }
 
+  /** Ceux que le vote condamnait, et que le Garde du corps ou le clan du Maître a sauvés. */
+  _saved() { return (this.pub.result.saved || []).filter((x) => !x.shot); }
+
   /** Bandeau du haut pendant la révélation : les votes, les morts, les cartes, puis le vainqueur, annoncé une seule fois. */
   _verdict() {
     const { result, players } = this.pub;
     const names = (seats) => list(seats.map((s) => players[s].name));
     const dead = result.deaths.map((d) => d.seat);
+    const saved = this._saved().map((x) => x.seat);
     const won = result.players.flatMap((p, s) => (p.won ? [s] : []));
     const label = result.winners.map((w) => WINNERS[w].label).join(' ');
     put(this.at.line, html`<em>${[
       'Les doigts se lèvent, les regards se croisent.',
-      dead.length ? `${names(dead)} ${dead.length > 1 ? 'quittent' : 'quitte'} la table.` : 'Personne n’est éliminé.',
+      `${saved.length ? `${names(saved)} ${saved.length > 1 ? 'échappent' : 'échappe'} à la mort ! ` : ''}${dead.length ? `${names(dead)} ${dead.length > 1 ? 'quittent' : 'quitte'} la table.` : 'Personne n’est éliminé.'}`,
       this._shots().map((x) => `${names([x.by])} (Chasseur) tire sur ${names([x.seat])} !`).join(' ') || 'Chacun retourne sa carte.',
       won.length ? `${names(won)} ${won.length > 1 ? 'gagnent' : 'gagne'} la partie.` : 'Aucun gagnant autour de la table.',
     ][this.stage]}</em>`);
@@ -317,19 +321,29 @@ export class Game {
   _fate() {
     const { result: r, players } = this.pub;
     const nameOf = (s) => players[s].name;
-    if (!r.deaths.length) return ['Personne n’est éliminé.'];
+    const ballots = (seats) => `${r.counts[seats[0]]} voix${seats.length > 1 ? ' chacun' : ''}`;
+    const shield = ({ by, why }) => (why === 'garde' ? `${nameOf(by)} (Garde du corps) pointait dans sa direction` : `c’est le Maître, et ${nameOf(by)}, de son clan, pointait dans sa direction`);
+    const voted = (test) => r.deaths.filter((d) => d.why === 'vote' && test(d)).map((d) => d.seat);
     const max = Math.max(...r.counts);
-    const voted = r.deaths.filter((d) => d.why === 'vote').map((d) => d.seat);
-    const second = voted.filter((s) => r.counts[s] < max); // bataille épique seulement
-    const lines = voted.filter((s) => r.counts[s] === max).map((s) => `Le vote élimine ${nameOf(s)} (${max} voix).`);
-    if (second.length) lines.push(`Les trois camps sont à table, la deuxième place meurt donc aussi : ${list(second.map(nameOf))} (${r.counts[second[0]]} voix${second.length > 1 ? ' chacun' : ''}).`);
+    const first = voted((d) => r.counts[d.seat] === max);
+    const second = voted((d) => r.counts[d.seat] < max && !d.instead); // bataille épique seulement
+    const next = voted((d) => d.instead);
+    const lines = [
+      ...first.map((s) => `Le vote élimine ${nameOf(s)} (${max} voix).`),
+      ...this._saved().map((x) => `${nameOf(x.seat)} (${ballots([x.seat])}) échappe à la mort : ${shield(x)}.`),
+    ];
+    if (second.length) lines.push(`Les trois camps sont à table, la deuxième place meurt donc${first.length ? ' aussi' : ''} : ${list(second.map(nameOf))} (${ballots(second)}).`);
+    if (next.length) lines.push(`Le sort tombe alors sur ${list(next.map(nameOf))} (${ballots(next)}).`);
+    if (!r.deaths.length) return [...lines, lines.length ? 'Nul autre n’a au moins deux voix : personne n’est éliminé.' : 'Personne n’est éliminé.'];
     for (const d of r.deaths) {
       if (d.why === 'chasseur') lines.push(`Dans un dernier geste, ${nameOf(d.by)} (Chasseur) emporte ${nameOf(d.seat)}.`);
       if (d.why === 'amour') lines.push(`${nameOf(d.seat)} ne survit pas à ${nameOf(d.by)} : les marques d’Amour les liaient.`);
       for (const { by, seat } of r.shots || []) {
         if (by !== d.seat) continue;
         const hit = r.deaths.find((x) => x.seat === seat);
-        if (!hit) lines.push(`${nameOf(by)} (Chasseur) n’avait désigné personne : son tir se perd.`);
+        const safe = r.saved?.find((x) => x.shot && x.seat === seat);
+        if (seat == null) lines.push(`${nameOf(by)} (Chasseur) n’avait désigné personne : son tir se perd.`);
+        else if (safe) lines.push(`Dans un dernier geste, ${nameOf(by)} (Chasseur) tire sur ${nameOf(seat)}, sans effet : ${shield(safe)}.`);
         else if (hit.by !== by || hit.why !== 'chasseur') lines.push(`Dans un dernier geste, ${nameOf(by)} (Chasseur) tire sur ${nameOf(seat)}, ${hit.why === 'vote' ? 'que le vote éliminait déjà' : 'qui mourait déjà'}.`);
       }
     }
@@ -350,7 +364,7 @@ export class Game {
         <span class="bust">${raw(villager(s, r.deaths.some((d) => d.seat === s) ? 'closed' : 'open'))}</span>
         <div><p><b>${nameOf(s)}</b> <span class="tag team-${ROLE_TEAM[p.team]}">${TEAM_LABEL[p.team]}</span></p>
           <p>${ROLE_BY_ID[p.start].name}${p.role !== p.start ? ` → ${ROLE_BY_ID[p.role].name}` : ''}${p.bitten ? ', mordu par les Vampires' : ''}</p>
-          <p class="muted">${[r.votes[s] == null ? 'n’a pas voté' : `a voté contre ${nameOf(r.votes[s])}`, p.art && ARTIFACTS[p.art].name].filter(Boolean).join(' · ')}</p>
+          <p class="muted">${[r.votes[s] == null ? 'n’a pas voté' : `${p.role === 'gardeducorps' ? 'a protégé' : 'a voté contre'} ${nameOf(r.votes[s])}`, p.art && ARTIFACTS[p.art].name].filter(Boolean).join(' · ')}</p>
           ${this._shots().filter((x) => x.by === s).map((x) => html`<p class="muted">En mourant, tire sur ${nameOf(x.seat)}.</p>`)}
           ${p.why ? html`<p class="muted">${p.why}</p>` : ''}</div>
         <span class="cast-card">${p.mark && p.mark !== 'clarte' ? html`<span class="cast-mark" title="${MARKS[p.mark].name}">${token(`cast${s}`, p.mark)}</span>` : ''}${face(`cast${s}`, p.card)}</span></li>`)}</ul></div>

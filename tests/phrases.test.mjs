@@ -92,7 +92,7 @@ test('qui joue avec le Village trouve sa nuit déjà écrite, telle qu’elle s�
       for (const f of said) assert.ok(known.includes(f), where);
       const turn = stepOf(g.role[s]);
       if (g.art[s] !== 'blason') for (const f of g.facts[s].filter((x) => x.step === turn && x.tag !== 'La Chose')) assert.ok(said.includes(plain(f)), where);
-      for (const more of [marque, chose]) if (more && more.x[0] !== 'chauvesouris') for (const f of read(more, pub, s).facts) assert.ok(known.includes(plain(f)), where);
+      for (const more of [marque, chose]) if (more) for (const f of read(more, pub, s).facts) assert.ok(known.includes(plain(f)), where);
       roles.add(claim.role);
     }
   }

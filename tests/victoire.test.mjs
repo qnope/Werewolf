@@ -101,9 +101,9 @@ test('le schéma proposé suit les cartes choisies', () => {
   const cfg = (...ids) => W.configFromSelection(Object.fromEntries(ids.map((id) => [id, 1])));
   for (const wolf of ['loupgarou', 'loupreveur', 'loupalpha', 'loupshaman']) {
     assert.deepEqual([cfg(wolf).mode, cfg(wolf).monsters], ['classic', 'wolves']);
-    for (const vampire of ['vampire', 'comte']) assert.equal(cfg(wolf, vampire).mode, 'epic');
+    for (const vampire of ['vampire', 'maitre', 'comte']) assert.equal(cfg(wolf, vampire).mode, 'epic');
   }
-  for (const vampire of ['vampire', 'comte']) assert.deepEqual([cfg(vampire).mode, cfg(vampire).monsters], ['classic', 'vampires']);
+  for (const vampire of ['vampire', 'maitre', 'comte']) assert.deepEqual([cfg(vampire).mode, cfg(vampire).monsters], ['classic', 'vampires']);
   assert.deepEqual([cfg('loupgarou', 'renfield').mode, cfg('loupgarou', 'renfield').monsters], ['classic', 'wolves'], 'Renfield sans Vampire ne fait pas un clan');
   assert.equal(cfg('loupgarou', 'conservateur').tanner, true, 'le Gourdin du Tanneur peut en créer un');
   assert.equal(cfg('loupgarou', 'voyante').tanner, false);
