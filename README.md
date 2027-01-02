@@ -56,7 +56,8 @@ Il demande les règles de la base à jour (étape 3 ci-dessous) : sans elles, le
 - Le son va directement d'un téléphone à l'autre, chiffré. Les joueurs au vocal peuvent donc, en cherchant bien, voir l'adresse IP des autres.
 - Chaque téléphone envoie sa voix à tous les autres : au-delà de huit environ, un réseau lent peut peiner.
 - Sur certains réseaux, surtout en 4G ou 5G, deux téléphones ne peuvent pas se joindre directement. Il faut alors un relais : créer un compte gratuit chez [Metered](https://metered.ca/tools/openrelay/) (20 Go par mois), puis renseigner `RELAY_URL` dans `js/online/config.js`.
-- Sur iPhone, la page doit rester à l'écran, et le son des autres baisse pendant que le conteur parle ([défaut connu de Safari](https://bugs.webkit.org/show_bug.cgi?id=278598)). Couper la voix du conteur sur ce téléphone l'évite.
+- Sur iPhone, la page doit rester à l'écran, et la voix du conteur se tait pendant le vocal : elle y couperait le micro pour de bon ([défaut de Safari, depuis iOS 27](https://bugs.webkit.org/show_bug.cgi?id=218815)). Son texte reste à l'écran. Un autre appareil qui a le même défaut est traité pareil, dès la première coupure.
+- Un micro repris par le téléphone, après un appel par exemple, est redemandé tout seul.
 - Les joueurs simulés n'entendent pas le vocal.
 
 ### Relier Firebase

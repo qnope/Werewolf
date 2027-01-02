@@ -7,10 +7,10 @@ const page = { addEventListener() {}, removeEventListener() {}, querySelectorAll
 
 test('le Masque du Silence coupe le micro le jour, jamais la nuit', async (t) => {
   globalThis.document = page;
-  const track = { enabled: true, stop() {} };
+  const track = { enabled: true, readyState: 'live', muted: false, stop() {} };
   const told = [];
   const warned = [];
-  const talk = new Talk({ net: { uid: 'ana', watchMics: () => () => {}, setMic: async (_, mic) => { told.push(mic && mic.on); } }, code: 'BCDFG', notify: (text) => warned.push(text) });
+  const talk = new Talk({ net: { uid: 'ana', watchMics: () => () => {}, setMic: async (_, mic) => { told.push(mic && mic.on); } }, code: 'BCDFG', notify: (text) => warned.push(text), onAir() {}, onCut() {} });
   t.after(() => { talk.destroy(); delete globalThis.document; });
   Object.assign(talk, { state: 'on', id: '1', track });
 

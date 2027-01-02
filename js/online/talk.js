@@ -10,6 +10,7 @@ const ANSWER_MS = 15000;
 const BLINK_MS = 6000; // une coupure plus courte se répare souvent toute seule
 const GONE_MS = 8000;
 const LOST_TRIES = 3;
+const DEAF_MS = 1500; // un micro coupé par le téléphone plus longtemps que cela est redemandé
 const LOUD = 0.02;
 const HOLD_MS = 400; // le micro reste éclairé entre deux mots
 
@@ -45,6 +46,7 @@ class Peer {
     this.audio.autoplay = true;
     this.audio.playsInline = true;
     this.audio.hidden = true;
+    this.audio.onpause = () => setTimeout(() => this.play(), 300); // personne ne met le vocal en pause exprès
     document.body.append(this.audio);
     if (this.calls) this._call();
   }
@@ -70,7 +72,13 @@ class Peer {
   }
 
   /** Les navigateurs mobiles mettent parfois le son en pause : à rappeler lors d'un appui ou au retour sur la page. */
-  play() { if (this.audio.srcObject && this.audio.paused) this.audio.play().catch(() => { /* au prochain appui */ }); }
+  play() { if (this.pc && this.audio.srcObject && this.audio.paused) this.audio.play().catch(() => { /* au prochain appui */ }); }
+
+  /** Le son qui part de mon micro, entre 0 et 1. */
+  async sending() {
+    const stats = await this.pc?.getSenders()[0]?.getStats();
+    return [...(stats?.values() || [])].find((s) => s.type === 'media-source')?.audioLevel || 0;
+  }
 
   swap(track) { return this.pc?.getSenders()[0]?.replaceTrack(track); }
 
@@ -133,7 +141,7 @@ class Peer {
 }
 
 export class Talk {
-  /** ctx : { net, code, stun, relay, notify(texte) } */
+  /** ctx : { net, code, stun, relay, notify(texte), onAir(bool) : j'entre au vocal ou j'en sors, onCut() : micro coupé par l'appareil } */
   constructor(ctx) {
     Object.assign(this, ctx);
     this.me = this.net.uid;
@@ -146,12 +154,12 @@ export class Talk {
     this.mail = {};
     this.peers = new Map();
     this.last = Promise.resolve();
+    this.waits = DEAF_MS;
     this.stopMics = this.net.watchMics(this.code, (mics) => { this.mics = mics; this._sync(); });
-    this.timer = setInterval(() => this._paint(), 70);
+    this.timer = setInterval(() => { this._watchMic(); this._paint(); }, 70);
     this.wake = () => {
       if (document.hidden) return;
       this.peers.forEach((peer) => peer.play());
-      if (this.track?.readyState === 'ended') this._renew();
     };
     document.addEventListener('visibilitychange', this.wake);
     document.addEventListener('click', this.wake);
@@ -214,7 +222,6 @@ export class Talk {
     const stream = await navigator.mediaDevices.getUserMedia(AUDIO);
     const [track] = stream.getAudioTracks();
     track.enabled = this.open;
-    track.onended = () => { if (!document.hidden) this._renew(); }; // sinon, au retour sur la page
     return track;
   }
 
@@ -228,6 +235,7 @@ export class Talk {
     this.id = id;
     this.state = 'joining';
     this.muted = false;
+    this.onAir(true);
     this._paint();
     try {
       const track = await this._listen();
@@ -257,22 +265,38 @@ export class Talk {
     this.peers.clear();
     this.track?.stop();
     this.track = null;
+    this.onAir(false);
     this._tell().catch(() => { /* hors ligne : la base l'effacera d'elle-même */ });
     this._paint();
   }
 
-  /** Le téléphone a repris le micro (appel, autre appli) : on le redemande. */
+  /** Le téléphone m'a repris le micro : un appel, une autre appli, ou un défaut de Safari. */
+  get deaf() { return this.state === 'on' && (this.track.readyState === 'ended' || this.track.muted); }
+
+  /** Il ne le rend pas toujours : on le redemande, de moins en moins souvent. */
+  _watchMic() {
+    const now = Date.now();
+    if (!this.deaf) { this.retryAt = null; this.waits = DEAF_MS; return; }
+    if (!this.retryAt) this.onCut();
+    if (document.hidden || this.renewing) return;
+    this.retryAt ??= now + this.waits;
+    if (now < this.retryAt) return;
+    this.waits = Math.min(60000, this.waits * 2);
+    this.retryAt = now + this.waits;
+    this._renew();
+  }
+
   async _renew() {
-    if (this.renewing || this.state !== 'on') return;
     this.renewing = true;
     const { id } = this;
     try {
+      this.track.stop();
       const track = await this._listen();
       if (this.id !== id) { track.stop(); return; }
       this.track = track;
       await Promise.all([...this.peers.values()].map((peer) => peer.swap(track)));
     } catch (e) {
-      if (this.id === id) { this.leave(); this.notify(micTrouble(e)); }
+      if (this.id === id && e.name === 'NotAllowedError') { this.leave(); this.notify(micTrouble(e)); }
     } finally { this.renewing = false; }
   }
 
@@ -306,6 +330,17 @@ export class Talk {
   }
 
   // ---------- affichage ----------
+  /** Mon propre micro s'éclaire aussi quand je parle : on sait tout de suite s'il capte. */
+  _heardMe() {
+    const now = Date.now();
+    const peer = [...this.peers.values()].find((p) => p.state === 'ok');
+    if (peer && !this.asking) {
+      this.asking = true;
+      peer.sending().then((level) => { if (level > LOUD) this.heardMe = Date.now(); }).catch(() => {}).finally(() => { this.asking = false; });
+    }
+    return now - this.heardMe < HOLD_MS;
+  }
+
   /** Un petit micro près de chaque joueur au vocal ; il s'éclaire quand on l'entend. */
   _paint() {
     for (const el of document.querySelectorAll('[data-mic]')) {
@@ -318,7 +353,11 @@ export class Talk {
       const peer = this.peers.get(uid);
       const link = mine || this.state !== 'on' ? 'ok' : peer?.state || 'wait';
       el.dataset.link = link;
-      el.classList.toggle('loud', on && !mine && link === 'ok' && !!peer?.loud);
+      el.classList.toggle('loud', on && link === 'ok' && (mine ? this._heardMe() : !!peer?.loud));
+      if (link === 'lost' && !peer.told) {
+        peer.told = true;
+        this.notify(`La liaison vocale avec ${this.seated[uid].name} ne passe pas : vos deux réseaux n’arrivent pas à se joindre.`);
+      }
       el.classList.toggle('shut', !on);
       el.title = link === 'lost' ? 'Liaison vocale impossible' : link === 'wait' ? 'Liaison vocale en cours' : on ? 'Micro ouvert' : 'Micro coupé';
       put(el, on ? ICON.mic : ICON.micOff);
@@ -327,9 +366,10 @@ export class Talk {
     const others = Object.keys(this.mics).filter((uid) => uid !== this.me && this.seated[uid]).length;
     const [icon, short, long] = this.state === 'joining' ? ['mic', '…', 'Connexion au vocal…']
       : this.state === 'off' ? ['mic', 'Vocal', `Rejoindre le vocal${others ? ` (${others})` : ''}`]
+        : this.deaf ? ['micOff', 'Interrompu', 'Micro repris par le téléphone…']
         : this.silenced ? ['micOff', 'Silence', 'Masque du Silence : micro coupé']
           : this.muted ? ['micOff', 'Muet', 'Micro coupé, toucher pour parler'] : ['mic', 'Ouvert', 'Micro ouvert, toucher pour couper'];
-    this.button.classList.toggle('live', this.state === 'on' && this.open);
+    this.button.classList.toggle('live', this.state === 'on' && this.open && !this.deaf);
     this.button.setAttribute('aria-label', long);
     put(this.button, html`${ICON[icon]}<span class="mic-short">${short}</span><span class="mic-long">${long}</span>`);
   }

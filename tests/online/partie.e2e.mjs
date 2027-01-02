@@ -24,14 +24,32 @@ after(async () => {
 });
 
 // ---------- un téléphone ----------
-async function phone({ pace = 0.06, online = true } = {}) {
-  const context = await browser.newContext({ viewport: { width: 390, height: 664 } });
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1';
+/** ios : le joueur qui se présente comme un iPhone. cuts : ceux chez qui la voix du conteur coupe le micro et le son reçu. */
+async function phone({ pace = 0.06, online = true, ios, cuts = [] } = {}, name = null) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 664 }, ...(ios && ios === name && { userAgent: IPHONE }) });
   context.setDefaultTimeout(8000);
   await context.addInitScript((setup) => {
     window.__WEREWOLF_ONLINE__ = setup;
     window.__said = [];
+    window.__tracks = []; // les micros ouverts par la page, dans l'ordre
+    const media = navigator.mediaDevices;
+    const open = media?.getUserMedia.bind(media);
+    if (open) media.getUserMedia = async (wish) => { const stream = await open(wish); window.__tracks.push(stream.getAudioTracks()[0]); return stream; };
     window.speechSynthesis.speak = (u) => { window.__said.push(u.text); setTimeout(() => u.onend?.(), 5); };
-  }, online ? { ...ONLINE, pace, stun: [] } : null);
+    if (!setup?.cuts) return;
+    // Le défaut d'iOS 27 : dès que le téléphone parle, le micro ouvert se tait sans prévenir, et le son reçu se met en pause.
+    let speaking = false;
+    Object.defineProperty(window.speechSynthesis, 'speaking', { get: () => speaking });
+    window.speechSynthesis.speak = (u) => {
+      window.__said.push(u.text);
+      speaking = true;
+      const mic = window.__tracks.at(-1);
+      if (mic) { mic.enabled = false; Object.defineProperty(mic, 'muted', { value: true }); }
+      document.querySelectorAll('audio').forEach((el) => el.pause());
+      setTimeout(() => { speaking = false; u.onend?.(); }, 200);
+    };
+  }, online ? { ...ONLINE, pace, stun: [], cuts: cuts.includes(name) } : null);
   const errors = [];
   return { context, errors, page: await tab({ context, errors }) };
 }
@@ -45,7 +63,7 @@ async function tab({ context, errors }, hash = '') {
 }
 
 async function create(name, opts) {
-  const host = await phone(opts);
+  const host = await phone(opts, name);
   const { page } = host;
   await page.click('[data-act="online-create"]');
   await page.fill('input[name="name"]', name);
@@ -55,7 +73,7 @@ async function create(name, opts) {
 }
 
 async function join(code, name, opts) {
-  const guest = await phone(opts);
+  const guest = await phone(opts, name);
   const { page } = guest;
   await page.click('[data-act="online-join"]');
   await page.fill('input[name="name"]', name);
@@ -248,9 +266,9 @@ describe('partie en ligne', { concurrency: 3 }, () => {
   });
 
   it('fait entendre les joueurs entre eux, même la nuit', { timeout: 90000 }, async () => {
-    const players = await table(['Antoine', 'Léa', 'Karim'], ['loupgarou', 'voyante', 'voleur', 'villageois', 'villageois', 'villageois'], { pace: 0.3 });
+    const players = await table(['Antoine', 'Léa', 'Karim'], ['loupgarou', 'voyante', 'voleur', 'villageois', 'villageois', 'villageois'], { pace: 0.3, ios: 'Léa', cuts: ['Léa', 'Karim'] });
     const [host, lea, karim] = players;
-    const loud = (page, n) => page.waitForFunction((k) => { // combien de joueurs on a entendus, chacun à son tour
+    const loud = (page, n) => page.waitForFunction((k) => { // combien de micros se sont éclairés, chacun à son tour, le mien compris
       const ears = [...document.querySelectorAll('.ear.loud:not([hidden])')].map((el) => el.dataset.mic);
       window.__heard = new Set([...(window.__heard || []), ...ears]);
       return window.__heard.size === k;
@@ -261,8 +279,11 @@ describe('partie en ligne', { concurrency: 3 }, () => {
 
     await mic(host);
     await mic(lea);
+    await lea.page.waitForSelector('.toast:has-text("couperait ton micro")');
+    const said = (p) => p.page.evaluate(() => window.__said.length);
+    const before = await said(lea);
     await Promise.all([host, lea].map((p) => linked(p.page, 2)));
-    await Promise.all([host, lea].map((p) => loud(p.page, 1)));
+    await Promise.all([host, lea].map((p) => loud(p.page, 2)));
     await karim.page.waitForSelector('.mic:has-text("(2)")'); // sans y être, on sait qui parle
     await mic(karim);
     await Promise.all(players.map((p) => linked(p.page, 3)));
@@ -272,9 +293,18 @@ describe('partie en ligne', { concurrency: 3 }, () => {
     await Promise.all(players.map(peek));
     await phase(lea.page, 'night');
     await linked(lea.page, 3);
-    await lea.page.evaluate(() => { window.__heard = null; });
-    await loud(lea.page, 2);
     assert.match(await lea.page.textContent('.mic'), /Micro ouvert/);
+
+    // Sur iPhone, le conteur se tait tant qu'on est au vocal. Ailleurs, il se tait dès qu'il coupe un micro, et le micro revient.
+    await karim.page.waitForSelector('.toast:has-text("couperait ton micro")');
+    await karim.page.waitForFunction(() => window.__tracks.length === 2 && window.__tracks[0].readyState === 'ended');
+    await karim.page.waitForSelector('.mic:has-text("Micro ouvert")');
+    await Promise.all(players.map((p) => p.page.evaluate(() => { window.__heard = null; })));
+    const spoken = await said(karim);
+    await Promise.all(players.map((p) => loud(p.page, 3)));
+    assert.ok(await karim.page.evaluate(() => [...document.querySelectorAll('audio')].every((el) => !el.paused)), 'le son des autres reprend');
+    assert.deepEqual([await said(lea), await said(karim)], [before, spoken]);
+    assert.ok(await said(host) > 2, 'ailleurs, le conteur continue');
 
     // Chacun peut couper le sien : les autres le voient, et n'entendent plus rien.
     await mic(karim);
