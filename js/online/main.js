@@ -6,7 +6,7 @@ import { Lobby } from './lobby.js';
 import { Game } from './game.js';
 import { Chat } from './chat.js';
 import { Talk } from './talk.js';
-import { Narrator } from './narrator.js';
+import { Narrator, onIOS, RESTING } from './narrator.js';
 import { medal } from './deckview.js';
 import { html, raw, openSheet, toast, ICON } from './dom.js';
 
@@ -44,7 +44,8 @@ class Session {
     this.code = cleanCode(code);
     this.narrator = new Narrator({ ...settings, on: memory.read().sound !== false });
     this.pace = TEST.pace || 1;
-    this.unlock = () => this.narrator.unlock();
+    // Jamais en touchant le bouton du vocal : sur iPhone, ce premier son couperait le micro qui s'ouvre.
+    this.unlock = (e) => { if (!e.target.closest?.('.mic')) this.narrator.unlock(); };
     document.addEventListener('click', this.unlock, { capture: true });
   }
 
@@ -176,7 +177,7 @@ class Session {
     this.room = { online: null, pub: null, priv: null, link: true };
     this.news = [];
     this.chat = new Chat({ me: this.net.uid, now: () => this.net.now(), send: (say) => this.net.say(code, say) });
-    this.talk = new Talk({ net: this.net, code, stun: TEST.stun || STUN, relay: RELAY_URL, notify: (text) => toast(html`${text}`, 7000) });
+    this.talk = new Talk({ net: this.net, code, stun: TEST.stun || STUN, relay: RELAY_URL, notify: (text) => toast(html`${text}`, 7000), onAir: (on) => this._onAir(on), onCut: () => { if (this.narrator.speaking) this._restNarrator(); } });
     if (host) await this._lead();
     const keep = (part) => (value) => { this.room[part] = value; this._render(); };
     this.stopWatch = this.net.watch(code, {
@@ -185,6 +186,17 @@ class Session {
       link: (up) => { this.host?.link(up); this.talk?.link(up); keep('link')(up); },
       gone: () => this._gone(),
     });
+  }
+
+  /** J'entre au vocal, ou j'en sors. */
+  _onAir(on) {
+    if (!on) this.narrator.rest(false);
+    else if (onIOS()) this._restNarrator();
+  }
+
+  _restNarrator() {
+    if (this.narrator.speaks) toast(html`${RESTING}`, 7000);
+    this.narrator.rest(true);
   }
 
   /** Cet appareil conduit la partie. */

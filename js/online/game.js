@@ -6,6 +6,7 @@ import { html, raw, put, list, clock, openSheet, toast, ICON } from './dom.js';
 import { face, medal, token, flipCard, roleSheet, roleFacts } from './deckview.js';
 import { Table } from './table.js';
 import { villager } from './villagers.js';
+import { RESTING } from './narrator.js';
 
 const RING = 2 * Math.PI * 46;
 const ORDINAL = ['1re', '2e', '3e'];
@@ -145,8 +146,8 @@ export class Game {
     put(this.at.phase, html`${look[0]}${pub.phase === 'night' ? html` <small>${pub.i + 1}/${pub.steps.length}</small>` : ''}`);
     if (look[1] != null) put(this.at.title, html`${look[1]}`);
     put(this.at.art, medal('tale', look[2]));
-    put(this.at.sound, html`${this.narrator.on ? ICON.sound : ICON.mute}<small>${this.narrator.on ? 'Voix' : 'Muet'}</small>`);
-    this.at.sound.setAttribute('aria-pressed', String(this.narrator.on));
+    put(this.at.sound, html`${this.narrator.speaks ? ICON.sound : ICON.mute}<small>${this.narrator.speaks ? 'Voix' : 'Muet'}</small>`);
+    this.at.sound.setAttribute('aria-pressed', String(this.narrator.speaks));
     this.at.sound.setAttribute('aria-label', 'Voix du conteur');
     this.at.track.style.width = `${{ cards: 0, night: ((pub.i + 1) / (pub.steps.length + 1)) * 100, day: 100, vote: 100, end: 100 }[pub.phase]}%`;
     this.table.update(this._tableView());
@@ -381,6 +382,7 @@ export class Game {
     const host = this.getHost();
     const p = this._prompt();
     if (act === 'menu') this.menu();
+    else if (act === 'sound' && this.narrator.resting) toast(html`${RESTING}`, 7000);
     else if (act === 'sound') { this.narrator.unlock(); this.narrator.toggle(); this.onSound?.(this.narrator.on); this._paint(); } else if (act === 'peek') this._openCard();
     else if (act === 'book') this._open(html`<div class="sheet-top"><h2>Mon carnet</h2><button class="icon-btn" data-act="close" aria-label="Fermer">${ICON.close}</button></div>${this._book('carnet')}<p></p>`);
     else if (act === 'roles') this._openRoles();
